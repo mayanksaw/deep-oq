@@ -4713,7 +4713,6 @@ body:not(.chatting) #v-chat.on{padding-top:12vh;padding-bottom:0}
     <button class="tab" type="button" data-view="quantum">Quantum</button>
     <button class="tab" type="button" data-view="agent">Agent</button>
     <a class="tab" href="/vr" style="text-decoration:none;display:inline-flex;align-items:center;background:linear-gradient(135deg,#00c9a7,#2f8cff);color:#04122b;font-weight:700">VR</a>
-    <a class="tab" href="/study" style="text-decoration:none;display:inline-flex;align-items:center;background:linear-gradient(135deg,#ffb347,#ff6f61);color:#2a0d00;font-weight:700">Study</a>
     <a class="tab" href="/tools" style="text-decoration:none;display:inline-flex;align-items:center;color:#fff;font-weight:600">AI Tools</a>
   </nav>
   <div class="tools" id="chatTools">
