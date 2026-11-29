@@ -1360,7 +1360,7 @@ def _code():
         _dz = design_prompt_with_pack(task)
         msgs[0]["content"] += "\n\n" + _dz
     try:
-        return jsonify(answer=chat(msgs, 0.2, 12000 if _dz else 4096, smart=True))
+        return jsonify(answer=p62_fix_fences(chat(msgs, 0.2, 12000 if _dz else 4096, smart=True)))
     except Exception as e:
         print("code failed:", e)
         return jsonify(error=str(e)[:300]), 500
@@ -1983,7 +1983,7 @@ def plain_math(text):
 
 
 def deep_oq(session, question, force_exam=False, emit=None):
-    return plain_math(collapse_repeats(_deep_oq_raw(session, question, force_exam, emit)))
+    return plain_math(p62_fix_fences(collapse_repeats(_deep_oq_raw(session, question, force_exam, emit))))
 
 
 QM_RE = re.compile(r"quantum|schr[oö]dinger|wave ?function|hamiltonian|eigen(?:value|state|function)|hydrogen atom|particle in a (?:box|well)|"
@@ -4024,7 +4024,7 @@ def ask_stream():
             _tl.voice = bool(data.get("voice"))
             _tl.people = bool(data.get("people"))
             answer = (research_answer(session, q, emit) if data.get("research") else None)
-            answer = plain_math(answer if answer else collapse_repeats(_deep_oq_raw(session, q, False, emit)))
+            answer = plain_math(p62_fix_fences(answer if answer else collapse_repeats(_deep_oq_raw(session, q, False, emit))))
             kb_save_msg(session, "user", q)
             kb_save_msg(session, "assistant", answer)
             mem_learn(_session_user(session), q)
@@ -5211,7 +5211,18 @@ function block(t){
   }
   fp();fl();return out;
 }
+function fixFences(s){
+  s=String(s||'');const low=s.toLowerCase(),m=/^[ \t]*(?:<!doctype\s+html|<html\b)/im.exec(s);
+  if(m&&low.indexOf('</html>',m.index)>-1&&((s.slice(0,m.index).match(/```/g)||[]).length%2)===0){
+    const j=low.lastIndexOf('</html>')+7,after=s.slice(j).replace(/^\s*```[^\n`]*\s*/,'');
+    s=s.slice(0,m.index).replace(/\s+$/,'')+'\n\n```html\n'+s.slice(m.index,j).trim()+'\n```\n\n'+after.replace(/^\s+/,'');
+    if(!after.trim())s=s.replace(/\s+$/,'');
+  }
+  if((s.match(/```/g)||[]).length%2)s=s.replace(/\s+$/,'')+'\n```';
+  return s;
+}
 function md(src){
+  src=fixFences(src);
   return src.split('```').map((p,i)=>{
     if(i%2===0)return block(p);
     const nl=p.indexOf('\n'),lang=nl>-1?p.slice(0,nl).trim():'',code=nl>-1?p.slice(nl+1):p;
@@ -26996,6 +27007,7 @@ IMAGES (very important):
 OUTPUT:
 - Return ONE complete, self-contained file in a single code block. No half-finished parts.
 - No emoji used as icons. Use inline SVG instead.
+- Never add credits like "Designed by ..." or "Made with love by ..." for the AI or the platform. The page belongs to the client.
 """
 
 # ----------------------------------------------------------------------------
@@ -27191,6 +27203,30 @@ def wants_design(text: str) -> bool:
 def design_prompt_with_pack(task):
     """Full design instructions for this request: general rules + the matching style preset."""
     return p62_system_prompt(task) + "\n\n" + p62_preset_prompt(p62_pick(task))
+
+
+_P62_DOC_START = re.compile(r"(?im)^[ \t]*(?:<!doctype\s+html|<html\b)")
+
+
+def p62_fix_fences(text):
+    """Keeps code blocks correct: an HTML page written without its opening fence is wrapped in one,
+    a stray fence is removed, and an unclosed block is closed. Answers that are already fine are not changed."""
+    if not isinstance(text, str) or "```" not in text and "</html>" not in text.lower():
+        return text
+    t = text
+    low = t.lower()
+    m = _P62_DOC_START.search(t)
+    if m and "</html>" in low[m.start():]:
+        i = m.start()
+        if t[:i].count("```") % 2 == 0:            # the page is NOT inside a code block
+            j = low.rfind("</html>") + len("</html>")
+            after = re.sub(r"^\s*```[^\n`]*\s*", "", t[j:], count=1)   # drop the lonely closing fence
+            t = t[:i].rstrip() + "\n\n```html\n" + t[i:j].strip() + "\n```\n\n" + after.lstrip()
+            if not after.strip():
+                t = t.rstrip()
+    if t.count("```") % 2:                          # still unbalanced: close the last block
+        t = t.rstrip() + "\n```"
+    return t
 
 
 print("Pack 62 ready: %d design styles, beautiful output for websites, apps, posters, documents and more" % len(P62_PRESETS))
