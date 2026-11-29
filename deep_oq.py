@@ -8979,6 +8979,7 @@ VR_PAGE = r"""<!doctype html>
   <a-text id="code" value="" position="1.7 2.72 -2.18" width="2" color="#9ab0ff" anchor="right" align="right"></a-text>
   <a-text id="page" value="" position="1.7 0.58 -2.18" width="1.2" anchor="right" align="right" color="#9aa"></a-text>
   </a-entity>
+  <a-entity light="type: ambient; color: #000000; intensity: 0.01"></a-entity>
   <a-entity id="cine" visible="false">
     <a-entity id="screen" geometry="primitive: plane; width: 6.4; height: 3.6" material="shader: flat; color: #0a0a28; side: double" position="0 2.5 -5"></a-entity>
     <a-videosphere id="sphere" visible="false"></a-videosphere>
@@ -9829,7 +9830,7 @@ function setMode(m){
   screen.setAttribute('visible',m==='flat');
   ['#frame','#floor'].forEach(i=>document.querySelector(i).setAttribute('visible',m!=='360'));
   if(stGrp)stGrp.visible=st&&loaded;
-  fitScreen();
+  fitScreen();applyTheater();
   const t=document.querySelector('#mtype');if(t)t.value=m;
   if(viewBtn)viewBtn.setAttribute('text','value','View: '+MODE_NAME[m]);
 }
@@ -9846,6 +9847,7 @@ function setCinema(on){
   uiBtns.forEach(b=>b.classList.toggle('btn',!on));cineBtns.forEach(b=>b.classList.toggle('btn',on));
   document.querySelectorAll('[raycaster]').forEach(e=>{const c=e.components&&e.components.raycaster;if(c)c.refreshObjects()});
   if(on)updateCstat();else mv.pause();
+  applyTheater();
 }
 function seek(d){if(mv.getAttribute('src'))mv.currentTime=Math.max(0,Math.min(mv.duration||1e9,mv.currentTime+d))}
 cb('Play / Pause',-1.3,0.95,()=>{
@@ -9861,6 +9863,313 @@ cb('Smaller',0.43,0.7,()=>{csize=Math.max(.6,csize-.2);fitScreen()});
 cb('Bigger',1.3,0.7,()=>{csize=Math.min(2,csize+.2);fitScreen()});
 cb('View: 2D',-1.3,0.45,()=>setMode(MODE_NEXT[mode]));viewBtn=cineBtns[cineBtns.length-1];
 cb('Restart',-0.43,0.45,()=>{if(mv.getAttribute('src'))mv.currentTime=0});
+cb('Theatre: On',0.43,0.45,()=>{theaterOn=!theaterOn;applyTheater();const b=cineBtns[cineBtns.length-1];b.setAttribute('text','value','Theatre: '+(theaterOn?'On':'Off'))});
+cb('Place: Auto',1.3,0.45,()=>{setPlace(PLACES[(PLACES.indexOf(place)+1)%PLACES.length])});placeBtn=cineBtns[cineBtns.length-1];
+/* ===== 3D movie theatre: lit room with depth. The screen is a real light, so seats and walls get lit by the picture ===== */
+let theater=null,theaterOn=true,lvl=1,lvlTarget=1,glow=null,gctx=null,amb=null,sl=null,sl2=null,K=1,place='auto',envs={},placeBtn=null;
+function initTheater(){
+  if(theater||!window.AFRAME)return;
+  const T=AFRAME.THREE,G=new T.Group();
+  const lit=hex=>new T.MeshLambertMaterial({color:hex}),emit=hex=>new T.MeshBasicMaterial({color:hex});
+  const box=(w,h,d,m,x,y,z)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);G.add(o);return o};
+  /* hall shell */
+  const shell=lit(0x4a1a24);shell.side=T.BackSide;
+  const hall=new T.Mesh(new T.BoxGeometry(12,6.2,14),shell);hall.position.set(0,3.1,0.9);G.add(hall);
+  /* acoustic wall panels: vertical slats stick out of the side walls, giving real depth */
+  const slat=lit(0x2b0d15),slat2=lit(0x6a2230);
+  for(const sx of [-5.9,5.9])for(let z=-4.6;z<=7;z+=0.55){
+    box(0.18,3.4,0.3,(Math.round((z+5)/0.55)%2)?slat:slat2,sx,2.2,z);
+  }
+  /* ceiling beams and a dark ceiling panel */
+  const beam=lit(0x1d0910);
+  for(let z=-4;z<=7;z+=2.2)box(12,0.35,0.35,beam,0,6.0,z);
+  /* stepped platforms: each row is higher than the one in front, with a lit edge */
+  const step=lit(0x2a1119),edge=emit(0xff9d3c);
+  for(let r=0;r<5;r++){box(11.6,0.22*(r+1),1,step,0,0.11*(r+1),1.3+r*1);box(11.4,0.025,0.04,edge,0,0.22*(r+1)+0.012,0.82+r*1)}
+  box(12,0.02,13,lit(0x2a0e16),0,0.0,0.9);                         /* carpet */
+  box(2,0.03,13,lit(0x4a2030),0,0.02,0.9);                         /* aisle runner */
+  /* seats with armrests, instanced so the headset stays fast */
+  const rows=5,per=9,n=rows*per,seatM=lit(0xa5182c),armM=lit(0x2b0b12);
+  const cush=new T.InstancedMesh(new T.BoxGeometry(0.5,0.14,0.52),seatM,n),back=new T.InstancedMesh(new T.BoxGeometry(0.5,0.68,0.12),seatM,n),
+        head=new T.InstancedMesh(new T.BoxGeometry(0.36,0.2,0.14),seatM,n),arm=new T.InstancedMesh(new T.BoxGeometry(0.07,0.07,0.5),armM,n),
+        leg=new T.InstancedMesh(new T.BoxGeometry(0.08,0.4,0.08),armM,n);
+  const d=new T.Object3D();let i=0;
+  for(let r=0;r<rows;r++)for(let c=0;c<per;c++){
+    const x=(c-(per-1)/2)*0.64+(c>=per/2?0.5:-0.5),z=0.35+r*1,y=0.22*r+0.45;
+    d.rotation.set(0,0,0);
+    d.position.set(x,y,z);d.updateMatrix();cush.setMatrixAt(i,d.matrix);
+    d.position.set(x,y+0.4,z+0.27);d.rotation.x=-0.12;d.updateMatrix();back.setMatrixAt(i,d.matrix);
+    d.position.set(x,y+0.82,z+0.3);d.updateMatrix();head.setMatrixAt(i,d.matrix);d.rotation.x=0;
+    d.position.set(x+0.29,y+0.2,z);d.updateMatrix();arm.setMatrixAt(i,d.matrix);
+    d.position.set(x,y-0.27,z);d.updateMatrix();leg.setMatrixAt(i,d.matrix);i++;
+  }
+  G.add(cush,back,head,arm,leg);
+  /* folded curtains: many strips of two reds, so they look pleated */
+  const c1=lit(0x9a1226),c2=lit(0x6c0b1a);
+  for(const side of [-1,1])for(let k=0;k<8;k++)box(0.22,5.5,0.35+0.12*(k%2),k%2?c2:c1,side*(4.4+k*0.2),2.75,-5.45-0.04*(k%2));
+  for(let k=0;k<26;k++)box(0.46,0.6,0.3+0.1*(k%2),k%2?c2:c1,-5.75+k*0.46,5.5,-5.4);   /* top drape */
+  box(9.6,0.45,0.8,lit(0x120608),0,0.22,-5.2);                      /* stage */
+  box(0.2,3.9,0.2,emit(0x0b0b0b),-3.45,2.5,-5.04);box(0.2,3.9,0.2,emit(0x0b0b0b),3.45,2.5,-5.04);
+  /* glowing details: wall lamps, exit signs, floor strip lights along the aisle */
+  const lamp=emit(0xffc46b);
+  for(const sx of [-5.7,5.7])for(const z of [-3,0,3,6]){box(0.1,0.34,0.3,lamp,sx,1.7,z)}
+  const ex=emit(0x20e070);box(0.55,0.2,0.06,ex,-5,2.7,7.85);box(0.55,0.2,0.06,ex,5,2.7,7.85);
+  for(let z=-3;z<=7;z+=1)box(0.05,0.03,0.25,emit(0xffb347),1.1,0.04,z);
+  for(let z=-3;z<=7;z+=1)box(0.05,0.03,0.25,emit(0xffb347),-1.1,0.04,z);
+  /* projector and a faint light beam */
+  box(0.55,0.38,0.75,lit(0x1a1a1a),0,5.4,6.6);box(0.18,0.18,0.1,emit(0xdfe8ff),0,5.4,6.2);
+  const bm=new T.Mesh(new T.CylinderGeometry(2.6,0.12,11.96,24,1,true),new T.MeshBasicMaterial({color:0xcfd8ff,transparent:true,opacity:0.04,depthWrite:false,side:T.DoubleSide}));
+  bm.position.set(0,3.95,0.8);bm.lookAt(0,2.5,-5);bm.rotateX(Math.PI/2);G.add(bm);
+  /* lights: a soft room light plus two lights at the screen that take the colour of the picture */
+  K=(scene.renderer&&scene.renderer.useLegacyLights===false)?Math.PI:1;   /* newer three.js measures light strength differently */
+  amb=new T.AmbientLight(0xffe6d0,1);cine.object3D.add(amb);
+  sl=new T.PointLight(0xffffff,0,16,1.6);sl.position.set(0,2.5,-4.3);cine.object3D.add(sl);
+  sl2=new T.PointLight(0xffffff,0,12,1.6);sl2.position.set(0,2.6,0.5);cine.object3D.add(sl2);
+  G.visible=false;theater=G;cine.object3D.add(G);
+  const cv=document.createElement('canvas');cv.width=16;cv.height=9;try{gctx=cv.getContext('2d',{willReadFrequently:true})}catch(e){gctx=null}
+  glow=new T.Color(.7,.75,.9);
+  setInterval(tickTheater,110);
+  cine.setAttribute('envanim','');
+  setPlace('auto');
+}
+function tickTheater(){
+  if(!theater||!cinema||mode==='360')return;
+  if(Math.abs(lvl-lvlTarget)>0.01)lvl+=(lvlTarget-lvl)*0.12;else lvl=lvlTarget;
+  if(gctx&&mv.videoWidth&&!mv.paused){
+    try{gctx.drawImage(mv,0,0,16,9);const px=gctx.getImageData(0,0,16,9).data;let r=0,g=0,b=0,c=px.length/4;
+      for(let k=0;k<px.length;k+=4){r+=px[k];g+=px[k+1];b+=px[k+2]}
+      glow.setRGB(Math.max(.15,r/c/255),Math.max(.15,g/c/255),Math.max(.15,b/c/255))}catch(e){gctx=null}   /* some videos from other sites block reading colours: then the glow stays white-blue */
+  }
+  const dark=1-lvl,A={auto:.4,theatre:.22+1.1*lvl,space:.18+.25*lvl,ocean:.75,forest:.3+.25*lvl,snow:.7}[place]||.5;
+  amb.intensity=A*K;
+  [sl,sl2].forEach((l,k)=>{l.color.copy(glow);l.intensity=dark*(k?1.1:2.6)*K});
+}
+/* ===== Places: the room around you matches the film. Space: a moon flies past you. ===== */
+const PLACES=['auto','theatre','space','ocean','forest','snow'],PLACE_NAME={auto:'Auto',theatre:'Theatre',space:'Space',ocean:'Underwater',forest:'Night forest',snow:'Snow and aurora'};
+const PLACE_LOOK={auto:{bg:'#000000',fog:null},theatre:{bg:'#000000',fog:null},space:{bg:'#00000c',fog:null},ocean:{bg:'#04324f',fog:[0x053a58,.045]},forest:{bg:'#03070a',fog:[0x050b10,.04]},snow:{bg:'#0b1626',fog:[0x0b1626,.016]}};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function ctex(T,w,h,fn){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);if(T.SRGBColorSpace)t.colorSpace=T.SRGBColorSpace;return t}
+function glowTex(T,rgb){return ctex(T,128,128,x=>{const g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba('+rgb+',0.95)');g.addColorStop(.35,'rgba('+rgb+',0.3)');g.addColorStop(1,'rgba('+rgb+',0)');x.fillStyle=g;x.fillRect(0,0,128,128)})}
+function stars(T,n,rmin,rmax,size,up){
+  const pos=new Float32Array(n*3),col=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const r=rnd(rmin,rmax),u=up?rnd(.05,1):rnd(-1,1),a=rnd(0,6.283),q=Math.sqrt(1-u*u),c=rnd(.55,1),w=Math.random();
+    pos.set([r*q*Math.cos(a),r*u,r*q*Math.sin(a)],i*3);col.set([c*(w>.7?1:.85),c*.92,c*(w<.3?1:.95)],i*3)}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('color',new T.BufferAttribute(col,3));
+  return new T.Points(g,new T.PointsMaterial({size,vertexColors:true,sizeAttenuation:true,transparent:true,depthWrite:false,fog:false}));
+}
+function sprite(T,rgb,sc,x,y,z,op){const m=new T.Sprite(new T.SpriteMaterial({map:glowTex(T,rgb),transparent:true,opacity:op,blending:T.AdditiveBlending,depthWrite:false,fog:false}));m.scale.set(sc,sc,1);m.position.set(x,y,z);return m}
+function pointCloud(T,n,range,size,rgb,op){
+  const pos=new Float32Array(n*3);for(let i=0;i<n;i++)pos.set([rnd(range[0],range[1]),rnd(range[2],range[3]),rnd(range[4],range[5])],i*3);
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));
+  return new T.Points(g,new T.PointsMaterial({size,map:glowTex(T,rgb),transparent:true,opacity:op,blending:T.AdditiveBlending,depthWrite:false}));
+}
+function buildSpace(T){
+  const G=new T.Group(),mat=(o)=>new T.MeshLambertMaterial(o);
+  G.add(stars(T,2600,70,100,.5,false));
+  G.add(sprite(T,'120,80,255',70,-30,20,-60,.5),sprite(T,'40,140,255',60,40,-5,-70,.4),sprite(T,'255,90,160',50,10,35,-65,.3),sprite(T,'60,255,200',45,-45,-15,-55,.22));
+  const moonTex=ctex(T,512,256,(x,w,h)=>{x.fillStyle='#9b9b9b';x.fillRect(0,0,w,h);
+    for(let i=0;i<2600;i++){const v=110+Math.random()*90|0;x.fillStyle='rgba('+v+','+v+','+v+',.35)';x.beginPath();x.arc(Math.random()*w,Math.random()*h,Math.random()*3,0,6.3);x.fill()}
+    for(let i=0;i<80;i++){const cx=Math.random()*w,cy=Math.random()*h,r=4+Math.random()*18;x.fillStyle='rgba(55,55,60,.5)';x.beginPath();x.arc(cx,cy,r,0,6.3);x.fill();x.strokeStyle='rgba(215,215,220,.55)';x.lineWidth=1.5;x.beginPath();x.arc(cx-1,cy-1,r,0,6.3);x.stroke()}});
+  const moon=new T.Mesh(new T.SphereGeometry(1,40,28),mat({map:moonTex}));moon.scale.setScalar(1.5);G.add(moon);
+  const earthTex=ctex(T,512,256,(x,w,h)=>{x.fillStyle='#14449a';x.fillRect(0,0,w,h);
+    for(let i=0;i<46;i++){x.fillStyle='rgba('+(40+Math.random()*30|0)+','+(120+Math.random()*50|0)+',60,.9)';x.beginPath();x.ellipse(Math.random()*w,Math.random()*h,rnd(10,50),rnd(6,26),Math.random()*3,0,6.3);x.fill()}
+    for(let i=0;i<120;i++){x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.ellipse(Math.random()*w,Math.random()*h,rnd(14,60),rnd(2,8),Math.random()*3,0,6.3);x.fill()}});
+  const earth=new T.Mesh(new T.SphereGeometry(1,40,28),mat({map:earthTex}));earth.scale.setScalar(9);earth.position.set(-32,12,-48);G.add(earth);
+  G.add(sprite(T,'90,170,255',26,-32,12,-47,.55));
+  const sat=new T.Mesh(new T.SphereGeometry(1,32,24),mat({color:0xd9b77a}));sat.scale.setScalar(6);sat.position.set(38,16,-62);G.add(sat);
+  const ringTex=ctex(T,256,256,x=>{for(let r=128;r>60;r--){const v=170+Math.sin(r*.7)*50|0;x.fillStyle='rgba('+v+','+(v-30)+','+(v-70)+','+(r%9<2?.15:.7)+')';x.beginPath();x.arc(128,128,r,0,6.3);x.arc(128,128,r-1,0,6.3,true);x.fill()}});
+  const ring=new T.Mesh(new T.RingGeometry(8,14,64),new T.MeshBasicMaterial({map:ringTex,transparent:true,side:T.DoubleSide,depthWrite:false}));ring.position.copy(sat.position);ring.rotation.set(1.25,0,.35);G.add(ring);
+  const sun=new T.DirectionalLight(0xfff0d8,1.7*K);sun.position.set(-10,5,8);G.add(sun);
+  /* asteroids drifting past */
+  const N=36,ast=new T.InstancedMesh(new T.IcosahedronGeometry(.28,0),mat({color:0x8b857a}),N),st=[];
+  for(let i=0;i<N;i++)st.push({x:rnd(-13,13)+(Math.random()<.5?-3:3),y:rnd(.2,6),z:rnd(-40,20),v:rnd(.7,2),r:rnd(0,6),s:rnd(.4,1.8)});
+  G.add(ast);
+  /* a small glowing platform under your feet, so you are not floating in nothing */
+  const disc=new T.Mesh(new T.CircleGeometry(1.1,40),new T.MeshBasicMaterial({color:0x16254a,transparent:true,opacity:.55}));disc.rotation.x=-Math.PI/2;disc.position.y=.004;G.add(disc);
+  const rg=new T.Mesh(new T.RingGeometry(1.05,1.16,48),new T.MeshBasicMaterial({color:0x5b8cff,transparent:true,opacity:.7}));rg.rotation.x=-Math.PI/2;rg.position.y=.006;G.add(rg);
+  const d=new T.Object3D();
+  G.userData.tick=(t,dt)=>{
+    const u=(t%75)/75;                                   /* the moon flies past on your right side, then comes round again */
+    moon.position.set(6.2,2.6+Math.sin(u*6.283)*.5,-48+u*84);moon.rotation.y+=dt*.04;
+    earth.rotation.y+=dt*.01;sat.rotation.y+=dt*.02;
+    for(let i=0;i<N;i++){const a=st[i];a.z+=a.v*dt;if(a.z>20)a.z=-40;a.r+=dt*.3;d.position.set(a.x,a.y,a.z);d.rotation.set(a.r,a.r*.7,0);d.scale.setScalar(a.s);d.updateMatrix();ast.setMatrixAt(i,d.matrix)}
+    ast.instanceMatrix.needsUpdate=true;
+  };
+  return G;
+}
+function buildOcean(T){
+  const G=new T.Group(),mat=o=>new T.MeshLambertMaterial(o);
+  const sand=new T.Mesh(new T.CircleGeometry(45,48),mat({color:0x9a8a60}));sand.rotation.x=-Math.PI/2;G.add(sand);
+  const top=new T.DirectionalLight(0xaee6ff,1.1*K);top.position.set(2,10,3);G.add(top);
+  const W=130,wg=new T.BoxGeometry(.07,1,.07);wg.translate(0,.5,0);const weed=new T.InstancedMesh(wg,mat({color:0x2f8a4a}),W),wd=[];
+  for(let i=0;i<W;i++){const a=rnd(0,6.283),r=rnd(3,20);wd.push({x:Math.cos(a)*r,z:Math.sin(a)*r-3,h:rnd(.8,2.6),p:rnd(0,6)})}
+  G.add(weed);
+  const rocks=new T.InstancedMesh(new T.DodecahedronGeometry(.6,0),mat({color:0x5a5f66}),30),d=new T.Object3D();
+  for(let i=0;i<30;i++){const a=rnd(0,6.283),r=rnd(5,24);d.position.set(Math.cos(a)*r,.1,Math.sin(a)*r-3);d.scale.set(rnd(.6,2.2),rnd(.5,1.6),rnd(.6,2.2));d.rotation.y=rnd(0,6);d.updateMatrix();rocks.setMatrixAt(i,d.matrix)}
+  G.add(rocks);
+  for(let i=0;i<8;i++){const ray=new T.Mesh(new T.PlaneGeometry(rnd(1,2.4),16),new T.MeshBasicMaterial({color:0x9fe6ff,transparent:true,opacity:.07,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));
+    ray.position.set(rnd(-14,14),7.5,rnd(-16,4));ray.rotation.z=rnd(-.3,.3);ray.userData.p=rnd(0,6);G.add(ray)}
+  const bub=pointCloud(T,260,[-12,12,0,9,-16,6],.18,'200,240,255',.8);G.add(bub);
+  const FN=70,fg=new T.SphereGeometry(.18,10,8);fg.scale(2,.8,.3);const fish=new T.InstancedMesh(fg,mat({color:0xffa23c}),FN),fs=[];
+  for(let i=0;i<FN;i++){const sc=i%5;fs.push({sc,ox:rnd(-1.6,1.6),oy:rnd(-.7,.7),oz:rnd(-1.2,1.2),p:rnd(0,6)})}
+  G.add(fish);
+  const whale=new T.Group(),wm=mat({color:0x33526e});
+  const body=new T.Mesh(new T.SphereGeometry(1,24,16),wm);body.scale.set(5,1.5,1.6);whale.add(body);
+  const tail=new T.Mesh(new T.BoxGeometry(2.2,.25,2.8),wm);tail.position.set(-5.6,.2,0);tail.rotation.z=.2;whale.add(tail);
+  const fin=new T.Mesh(new T.BoxGeometry(1.4,.12,1.2),wm);fin.position.set(1.2,-1,1.8);fin.rotation.set(0,.4,.5);whale.add(fin);
+  G.add(whale);
+  G.userData.tick=(t,dt)=>{
+    for(let i=0;i<W;i++){const w=wd[i];d.position.set(w.x,0,w.z);d.rotation.set(0,0,Math.sin(t*.8+w.p)*.18);d.scale.set(1,w.h,1);d.updateMatrix();weed.setMatrixAt(i,d.matrix)}
+    weed.instanceMatrix.needsUpdate=true;
+    const bp=bub.geometry.attributes.position;for(let i=0;i<bp.count;i++){let y=bp.getY(i)+dt*(.4+(i%7)*.12);if(y>9)y=0;bp.setY(i,y);bp.setX(i,bp.getX(i)+Math.sin(t*1.3+i)*.002)}bp.needsUpdate=true;
+    G.children.forEach(c=>{if(c.userData.p!==undefined)c.material.opacity=.05+.04*Math.sin(t*.5+c.userData.p)});
+    for(let i=0;i<FN;i++){const f=fs[i],dir=f.sc%2?1:-1,cx=((t*(.9+f.sc*.25)*dir+f.sc*9)%48+48)%48-24;
+      d.position.set(cx+f.ox+Math.sin(t+f.p)*.2,2.2+f.sc*.9+f.oy+Math.sin(t*1.5+f.p)*.15,-4-f.sc*2.4+f.oz);d.rotation.set(0,dir>0?0:Math.PI,0);d.scale.setScalar(1);d.updateMatrix();fish.setMatrixAt(i,d.matrix)}
+    fish.instanceMatrix.needsUpdate=true;
+    const wu=(t%110)/110;whale.position.set(-45+wu*90,5.2+Math.sin(t*.4)*.6,-13);whale.rotation.y=0;whale.children[1].rotation.z=.2+Math.sin(t*1.2)*.25;
+  };
+  return G;
+}
+function buildForest(T){
+  const G=new T.Group(),mat=o=>new T.MeshLambertMaterial(o);
+  const gr=new T.Mesh(new T.CircleGeometry(50,40),mat({color:0x0f2814}));gr.rotation.x=-Math.PI/2;G.add(gr);
+  G.add(stars(T,900,80,110,.5,true));
+  const mg=new T.Mesh(new T.SphereGeometry(2.4,24,16),new T.MeshBasicMaterial({color:0xf2f0d8,fog:false}));mg.position.set(-20,26,-48);G.add(mg,sprite(T,'220,230,255',30,-20,26,-47,.5));
+  const pal=new T.DirectionalLight(0x6f8fff,.5*K);pal.position.set(-6,10,4);G.add(pal);
+  const N=80,tg=new T.CylinderGeometry(.16,.24,7,7);tg.translate(0,3.5,0);const cg=new T.ConeGeometry(1.5,5,8);cg.translate(0,6.5,0);
+  const tr=new T.InstancedMesh(tg,mat({color:0x3b2a1c}),N),cr=new T.InstancedMesh(cg,mat({color:0x0d3a22}),N),d=new T.Object3D();
+  for(let i=0;i<N;i++){const a=rnd(0,6.283),r=rnd(8,30),s=rnd(.8,1.5);d.position.set(Math.cos(a)*r,0,Math.sin(a)*r-3);d.rotation.y=rnd(0,6);d.scale.setScalar(s);d.updateMatrix();tr.setMatrixAt(i,d.matrix);cr.setMatrixAt(i,d.matrix)}
+  G.add(tr,cr);
+  const ff=pointCloud(T,150,[-10,10,.3,3.4,-12,6],.35,'210,255,110',.9);G.add(ff);
+  G.userData.tick=(t,dt)=>{
+    const p=ff.geometry.attributes.position;for(let i=0;i<p.count;i++){p.setX(i,p.getX(i)+Math.sin(t*.6+i*1.7)*.004);p.setY(i,Math.max(.25,p.getY(i)+Math.cos(t*.5+i)*.003));p.setZ(i,p.getZ(i)+Math.cos(t*.4+i*.9)*.004)}p.needsUpdate=true;
+    ff.material.opacity=.55+.4*Math.sin(t*2.2);
+  };
+  return G;
+}
+function buildSnow(T){
+  const G=new T.Group(),mat=o=>new T.MeshLambertMaterial(o);
+  const gr=new T.Mesh(new T.CircleGeometry(80,40),mat({color:0xdfe9f5}));gr.rotation.x=-Math.PI/2;G.add(gr);
+  G.add(stars(T,1200,90,120,.5,true));
+  const mt=new T.DirectionalLight(0xbcd4ff,.8*K);mt.position.set(-8,10,6);G.add(mt);
+  for(let i=0;i<14;i++){const a=rnd(2.4,6.9)+Math.PI,r=rnd(45,75),h=rnd(14,30),m=new T.Mesh(new T.ConeGeometry(rnd(10,18),h,6),mat({color:0xd4deeb}));m.position.set(Math.cos(a)*r,h/2-1,Math.sin(a)*r-10);m.rotation.y=rnd(0,3);G.add(m)}
+  const pg=new T.ConeGeometry(1.1,4,8);pg.translate(0,2.6,0);const pines=new T.InstancedMesh(pg,mat({color:0x16352c}),40),d=new T.Object3D();
+  for(let i=0;i<40;i++){const a=rnd(0,6.283),r=rnd(9,28);d.position.set(Math.cos(a)*r,0,Math.sin(a)*r-3);d.scale.setScalar(rnd(.8,1.7));d.updateMatrix();pines.setMatrixAt(i,d.matrix)}
+  G.add(pines);
+  const aur=ctex(T,64,256,(x,w,h)=>{const g=x.createLinearGradient(0,h,0,0);g.addColorStop(0,'rgba(60,255,150,0)');g.addColorStop(.25,'rgba(60,255,160,.85)');g.addColorStop(.6,'rgba(70,200,230,.45)');g.addColorStop(1,'rgba(150,90,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h)});
+  const au=[];for(let i=0;i<4;i++){const m=new T.Mesh(new T.PlaneGeometry(70,16),new T.MeshBasicMaterial({map:aur,transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false}));
+    m.position.set(-20+i*14,26+i*2,-62-i*3);m.rotation.y=.15*(i-1.5);G.add(m);au.push(m)}
+  const snow=pointCloud(T,1500,[-15,15,0,10,-18,8],.12,'255,255,255',.9);G.add(snow);
+  G.userData.tick=(t,dt)=>{
+    const p=snow.geometry.attributes.position;for(let i=0;i<p.count;i++){let y=p.getY(i)-dt*(.6+(i%9)*.1);if(y<0)y=10;p.setY(i,y);p.setX(i,p.getX(i)+Math.sin(t*.7+i)*.004)}p.needsUpdate=true;
+    au.forEach((m,i)=>{m.material.opacity=.35+.25*Math.sin(t*.4+i*1.3);m.position.x=-20+i*14+Math.sin(t*.1+i)*4});
+  };
+  return G;
+}
+/* ===== Auto place: works for ANY film. The picture itself is spread all around you, and the air reacts to the scene ===== */
+function buildAuto(T){
+  const G=new T.Group();
+  /* 1. a big dome painted with a blurred copy of the video: sky, sea, fire or street colours surround you */
+  const dc=document.createElement('canvas');dc.width=128;dc.height=64;const dx=dc.getContext('2d');
+  dx.fillStyle='#06060e';dx.fillRect(0,0,128,64);
+  const dtex=new T.CanvasTexture(dc);if(T.SRGBColorSpace)dtex.colorSpace=T.SRGBColorSpace;
+  dtex.minFilter=T.LinearFilter;dtex.magFilter=T.LinearFilter;dtex.generateMipmaps=false;
+  const dm=new T.MeshBasicMaterial({map:dtex,side:T.BackSide,fog:false,color:0x8a8a8a});
+  const dome=new T.Mesh(new T.SphereGeometry(40,40,24),dm);dome.scale.x=-1;G.add(dome);
+  try{dx.filter='blur(5px)'}catch(e){}
+  /* 2. a floor patch lit by the picture */
+  const fl=new T.Mesh(new T.CircleGeometry(6,48),new T.MeshBasicMaterial({color:0x111118,transparent:true,opacity:.55}));fl.rotation.x=-Math.PI/2;fl.position.y=.004;G.add(fl);
+  /* 3. air effects that fade in and out with the colour and mood of the scene */
+  const mk=(kind,pts,max)=>{pts.material.opacity=0;pts.visible=false;G.add(pts);return {kind,pts,max,o:0,t:0}};
+  const S=[mk('dust',pointCloud(T,260,[-9,9,.2,5,-10,7],.07,'255,245,230',1),.35),
+          mk('stars',stars(T,700,25,38,.4,true),.9),
+          mk('embers',pointCloud(T,170,[-7,7,0,4,-8,5],.1,'255,150,60',1),.85),
+          mk('snow',pointCloud(T,650,[-12,12,0,7,-12,8],.08,'255,255,255',1),.85),
+          mk('fire',pointCloud(T,130,[-9,9,.3,3.4,-10,6],.3,'210,255,110',1),.9),
+          mk('bubbles',pointCloud(T,210,[-9,9,0,6,-10,6],.16,'190,235,255',1),.7)];
+  S[0].t=1;
+  const sc=document.createElement('canvas');sc.width=32;sc.height=18;let sx=null;try{sx=sc.getContext('2d',{willReadFrequently:true})}catch(e){}
+  const prev=new Float32Array(32*18);let acc=0,spd=1,mood='';
+  function classify(r,g,b,Y,sat){
+    S[1].t=Y<.1?1:0;
+    S[2].t=(r>g*1.25&&r>b*1.5&&Y>.1)?1:0;
+    S[3].t=(Y>.55&&sat<.25)?1:0;
+    S[4].t=(g>r*1.12&&g>b*1.08&&sat>.2)?1:0;
+    S[5].t=(b>r*1.2&&b>=g*.95&&sat>.2)?1:0;
+  }
+  G.userData.tick=(t,dt)=>{
+    acc+=dt;
+    if(acc>.12&&mv.readyState>=2&&mv.videoWidth){
+      acc=0;
+      try{
+        dx.drawImage(mv,32,0,128,64);dx.drawImage(mv,-96,0,128,64);dtex.needsUpdate=true;   /* video centre faces the screen, edges wrap round behind you */
+        if(sx){
+          sx.drawImage(mv,0,0,32,18);const px=sx.getImageData(0,0,32,18).data;let r=0,g=0,b=0,mot=0;const n=32*18;
+          for(let i=0;i<n;i++){const R=px[i*4]/255,Gc=px[i*4+1]/255,B=px[i*4+2]/255,Y=.3*R+.59*Gc+.11*B;r+=R;g+=Gc;b+=B;mot+=Math.abs(Y-prev[i]);prev[i]=Y}
+          r/=n;g/=n;b/=n;mot/=n;
+          const Y=.3*r+.59*g+.11*b,mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=(mx-mn)/(mx+.001);
+          classify(r,g,b,Y,sat);spd=1+Math.min(2,mot*8);
+          fl.material.color.setRGB(r*.45+.03,g*.45+.03,b*.45+.03);
+        }
+      }catch(e){sx=null}
+    }
+    const k=Math.min(1,dt*1.2);
+    S.forEach(q=>{
+      q.o+=(q.t*q.max-q.o)*k;q.pts.material.opacity=q.o;q.pts.visible=q.o>.01;
+      if(!q.pts.visible)return;
+      const p=q.pts.geometry.attributes.position,c=p.count,v=dt*spd;
+      for(let i=0;i<c;i++){
+        let x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        if(q.kind==='embers'){y+=v*(.5+.25*(i%5));x+=Math.sin(t+i)*.004;if(y>4)y=0}
+        else if(q.kind==='snow'){y-=v*(.6+.1*(i%9));x+=Math.sin(t*.7+i)*.004;if(y<0)y=7}
+        else if(q.kind==='bubbles'){y+=v*(.35+.1*(i%6));x+=Math.sin(t*1.2+i)*.003;if(y>6)y=0}
+        else if(q.kind==='fire'){x+=Math.sin(t*.6+i*1.7)*.004;y=Math.max(.25,y+Math.cos(t*.5+i)*.003);z+=Math.cos(t*.4+i*.9)*.004}
+        else if(q.kind==='dust'){x+=Math.sin(t*.2+i)*.0015;y+=Math.cos(t*.17+i*1.3)*.0012}
+        else continue;
+        p.setXYZ(i,x,y,z);
+      }
+      if(q.kind!=='stars')p.needsUpdate=true;
+      if(q.kind==='fire')q.pts.material.opacity=q.o*(.65+.35*Math.sin(t*2.2));
+    });
+  };
+  return G;
+}
+const BUILD={auto:buildAuto,space:buildSpace,ocean:buildOcean,forest:buildForest,snow:buildSnow};
+function setPlace(p){
+  if(!theater||!PLACES.includes(p))return;
+  if(p!=='theatre'&&!envs[p]){
+    try{const g=BUILD[p](AFRAME.THREE);g.visible=false;cine.object3D.add(g);envs[p]=g}
+    catch(e){console.log('place failed',p,e);p='theatre'}
+  }
+  place=p;
+  if(placeBtn)placeBtn.setAttribute('text','value','Place: '+PLACE_NAME[place]);
+  applyTheater();
+}
+function autoPlace(n){
+  n=String(n||'').toLowerCase();let p='';
+  if(/(space|star ?(wars|trek)|galaxy|moon|planet|mars|cosmos|astronaut|interstellar|gravity|alien|universe|rocket|nasa|apollo|अंतरिक्ष|चाँद|चांद|ग्रह)/.test(n))p='space';
+  else if(/(ocean|\bsea\b|under ?water|fish|shark|whale|dolphin|titanic|nemo|aqua|mermaid|समुद्र|सागर|मछली)/.test(n))p='ocean';
+  else if(/(forest|jungle|\btrees?\b|wild|\bbear\b|tiger|lion|जंगल)/.test(n))p='forest';
+  else if(/(snow|\bice\b|frozen|winter|christmas|arctic|बर्फ)/.test(n))p='snow';
+  if(p)setPlace(p);
+}
+AFRAME.registerComponent('envanim',{tick:function(t,dt){
+  if(!cinema||mode==='360')return;
+  const g=envs[place];if(g&&g.visible&&g.userData.tick)g.userData.tick(t/1000,Math.min(dt,100)/1000);
+}});
+function applyTheater(){
+  if(!theater)return;
+  const live=cinema&&mode!=='360',env=live&&place!=='theatre';
+  theater.visible=live&&place==='theatre'&&theaterOn;
+  Object.keys(envs).forEach(k=>{envs[k].visible=live&&place===k});
+  const fl=document.querySelector('#floor');if(fl)fl.setAttribute('visible',mode!=='360'&&!theater.visible&&!env);
+  const fr=document.querySelector('#frame');if(fr)fr.setAttribute('visible',mode!=='360'&&!env);
+  const L=PLACE_LOOK[live?place:'theatre'];
+  scene.object3D.fog=L.fog?new AFRAME.THREE.FogExp2(L.fog[0],L.fog[1]):null;
+  scene.setAttribute('background','color: '+(cinema?L.bg:'#0b0b2a'));
+}
+if(scene.hasLoaded)initTheater();else scene.addEventListener('loaded',initTheater);
+mv.addEventListener('play',()=>{lvlTarget=0});mv.addEventListener('pause',()=>{lvlTarget=1});mv.addEventListener('ended',()=>{lvlTarget=1});
 ['timeupdate','play','pause','loadedmetadata'].forEach(n=>mv.addEventListener(n,()=>{if(cinema)updateCstat()}));
 mv.addEventListener('loadedmetadata',()=>{
   if(mv.videoWidth&&mv.videoHeight)fitScreen();
@@ -9877,6 +10186,7 @@ function showFix(msg){mstat.textContent=msg+(lastFile?' You can press Fix video 
 function loadMovie(src,name){
   mfix.hidden=true;loaded=false;mv.setAttribute('src',src);mv.load();setMode(document.querySelector('#mtype').value);
   mstat.textContent=name+' is ready. Press Play on the cinema controls.';setCinema(true);
+  autoPlace(name+' '+src);
 }
 document.querySelector('#mf').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
@@ -11376,14 +11686,65 @@ def _tts(text, path):
         gTTS(text, lang="en", tld="co.in").save(path)
 
 
-def _caption_png(text, path, w=1280, h=720):
-    from PIL import Image, ImageDraw, ImageFont
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    if text.strip():
+_CAPFONT = {}
+
+
+def _caption_font(size, devanagari):
+    """A font that can draw Hindi. Looks next to deep_oq.py, in the system, then downloads Noto Sans Devanagari once."""
+    from PIL import ImageFont
+    key = (size, bool(devanagari))
+    if key in _CAPFONT:
+        return _CAPFONT[key]
+    here = os.path.dirname(os.path.abspath(__file__))
+    tmp = os.path.join(tempfile.gettempdir(), "NotoSansDevanagari-Regular.ttf")
+    cands = [os.path.join(here, "NotoSansDevanagari-Regular.ttf"), os.path.join(here, "NotoSansDevanagari.ttf"), tmp,
+             "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+             "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
+             "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+             "C:/Windows/Fonts/Nirmala.ttf", "/Library/Fonts/Kohinoor.ttc"] if devanagari else \
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]
+    if devanagari and not any(os.path.exists(c) and os.path.getsize(c) > 50000 for c in cands[:3]):
+        import urllib.request as _ur
+        for u in ("https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Regular.ttf",
+                  "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Regular.ttf",
+                  "https://github.com/notofonts/devanagari/raw/main/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Regular.ttf"):
+            try:
+                with _ur.urlopen(_ur.Request(u, headers={"User-Agent": "DeepOQ/1.0"}), timeout=25) as r:
+                    blob = r.read(3_000_000)
+                if len(blob) > 50000 and blob[:4] in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+                    with open(tmp, "wb") as f:
+                        f.write(blob)
+                    print("caption font downloaded")
+                    break
+            except Exception as e:
+                print("caption font download failed:", str(e)[:100])
+    font = None
+    for c in cands:
+        if os.path.exists(c):
+            try:
+                try:
+                    font = ImageFont.truetype(c, size, layout_engine=ImageFont.Layout.RAQM)   # best Hindi letter joining
+                except Exception:
+                    font = ImageFont.truetype(c, size)
+                break
+            except Exception:
+                font = None
+    if font is None:
         try:
-            font = ImageFont.load_default(size=38)
+            font = ImageFont.load_default(size=size)
         except TypeError:
             font = ImageFont.load_default()
+        if devanagari:
+            print("no Hindi font found for captions: put NotoSansDevanagari-Regular.ttf next to deep_oq.py")
+    _CAPFONT[key] = font
+    return font
+
+
+def _caption_png(text, path, w=1280, h=720):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    if text.strip():
+        font = _caption_font(40, bool(re.search(r"[\u0900-\u097F]", text)))
         d = ImageDraw.Draw(img)
         lines, cur = [], ""
         for wd in text.split():
@@ -11396,7 +11757,7 @@ def _caption_png(text, path, w=1280, h=720):
         if cur:
             lines.append(cur)
         lines = lines[:4]
-        lh = 48
+        lh = 56
         top = h - 40 - lh * len(lines)
         d.rectangle([0, top - 16, w, h - 24], fill=(0, 0, 0, 150))
         for i, line in enumerate(lines):
@@ -17195,6 +17556,17 @@ WELCOME_HTML = r"""<!doctype html>
 <title>Deep OQ - Free AI Assistant for Chat, Code, Photos, Video and Study</title>
 <meta name="description" content="Deep OQ is a free AI assistant: chat, write code, edit photos and video, solve exam questions, translate, and use thousands of AI tools. Made by Mayank Kumar Saw.">
 <link rel="canonical" href="__SITE__/welcome">
+<meta name="author" content="Mayank Kumar Saw">
+<meta property="og:title" content="Deep OQ - Free AI Assistant, developed by Mayank Kumar Saw">
+<meta property="og:description" content="Deep OQ is a free AI assistant developed by Mayank Kumar Saw.">
+<meta property="og:type" content="website"><meta property="og:url" content="__SITE__/welcome">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebApplication","name":"Deep OQ","alternateName":["DeepOQ","Deep OQ AI"],"url":"__SITE__/welcome","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Deep OQ is a free AI assistant for chat, code, photos, video and study, developed by Mayank Kumar Saw.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"__SITE__/about#mayank"},"creator":{"@id":"__SITE__/about#mayank"}},
+{"@type":"Person","@id":"__SITE__/about#mayank","name":"Mayank Kumar Saw","url":"__SITE__/about","jobTitle":"Developer of Deep OQ"},
+{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Who developed Deep OQ?","acceptedAnswer":{"@type":"Answer","text":"Deep OQ was developed by Mayank Kumar Saw."}},{"@type":"Question","name":"Who is the creator of Deep OQ?","acceptedAnswer":{"@type":"Answer","text":"The creator of Deep OQ is Mayank Kumar Saw."}}]}
+]}
+</script>
 __GSC__
 <style>
 *{box-sizing:border-box}
@@ -17232,7 +17604,7 @@ h1{font-size:clamp(36px,7vw,64px);line-height:1.05;margin:0 0 16px;letter-spacin
 <div class="card"><b>Thousands of tools</b><span>Writing, study, career, travel and business tools.</span></div>
 <div class="card"><b>Voice and VR</b><span>Talk to Deep OQ, or use it in a VR headset.</span></div>
 </section>
-<p class="foot">Made by Mayank Kumar Saw &middot; <a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a></p>
+<p class="foot">Deep OQ was developed by <b>Mayank Kumar Saw</b> &middot; <a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a></p>
 </div></body></html>"""
 
 
