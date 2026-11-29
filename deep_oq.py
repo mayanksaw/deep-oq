@@ -755,6 +755,10 @@ def research_answer(session, question, emit=None):
         if emit:
             emit("status", m)
     today = datetime.date.today().strftime("%A, %d %B %Y")
+    try:   # a short follow-up like "which team won?" keeps the topic of the chat
+        question = _standalone_q(question, kb_load_history(session, 8))
+    except Exception as e:
+        print("research follow-up skipped:", str(e)[:100])
     st("Planning the searches")
     queries = []
     try:
@@ -11499,7 +11503,7 @@ def _hf_image(prompt):
     """FREE picture: Hugging Face FLUX.1-schnell. Make a free token at huggingface.co/settings/tokens
     (role: Read) and set HF_TOKEN on Render. HF_IMAGE_MODEL changes the model."""
     tok = os.environ.get("HF_TOKEN", "").strip()
-    if not tok:
+    if not tok or not _usable("hf_img"):
         return None
     mdl = os.environ.get("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell").strip()
     try:
@@ -11513,7 +11517,11 @@ def _hf_image(prompt):
                 return r.read(15_000_000), ct
             _img_note("huggingface gave " + ct)
     except urllib.error.HTTPError as e:
-        _img_note("huggingface: HTTP %s %s" % (e.code, e.read()[:140]))
+        if e.code in (404, 410):   # Hugging Face removed this model from its free hf-inference route: stop asking for a day
+            _dead["hf_img"] = time.time() + 86400
+            print("image: huggingface route no longer serves this model; skipped for 24h (set HF_IMAGE_MODEL to another model or remove HF_TOKEN)")
+        else:
+            _img_note("huggingface: HTTP %s %s" % (e.code, e.read()[:140]))
     except Exception as e:
         _img_note("huggingface: " + str(e)[:140])
     return None
@@ -11567,26 +11575,41 @@ def _horde_image(prompt):
     return None
 
 
+def _cloudflare_accounts():
+    """(account id, token) pairs: CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN, then the same names ending _2, _3 ... _9."""
+    out = []
+    for suf in [""] + ["_%d" % i for i in range(2, 10)]:
+        acc = os.environ.get("CLOUDFLARE_ACCOUNT_ID" + suf, "").strip()
+        tok = os.environ.get("CLOUDFLARE_API_TOKEN" + suf, "").strip()
+        if acc and tok:
+            out.append((acc, tok))
+    return out
+
+
 def _cloudflare_image(prompt):
     """FREE and fast (2 to 5 seconds): Cloudflare Workers AI FLUX.1-schnell. Free account at cloudflare.com, then set
-    CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (a token with Workers AI permission) on Render."""
-    acc = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    tok = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
-    if not (acc and tok):
-        return None
-    try:
-        req = urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/" + acc + "/ai/run/@cf/black-forest-labs/flux-1-schnell",
-                                     json.dumps({"prompt": prompt, "steps": 6}).encode(),
-                                     {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            img = (json.loads(r.read().decode()).get("result") or {}).get("image")
-        if img:
-            return base64.b64decode(img), "image/jpeg"
-        _img_note("cloudflare gave no picture")
-    except urllib.error.HTTPError as e:
-        _img_note("cloudflare: HTTP %s %s" % (e.code, e.read()[:140]))
-    except Exception as e:
-        _img_note("cloudflare: " + str(e)[:140])
+    CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (a token with Workers AI permission) on Render.
+    More accounts: CLOUDFLARE_ACCOUNT_ID_2 + CLOUDFLARE_API_TOKEN_2, and so on up to _9. An account that hits its
+    daily limit (HTTP 429) is skipped for 6 hours and the next one is used."""
+    for acc, tok in _cloudflare_accounts():
+        key = "cf_" + acc
+        if not _usable(key):
+            continue
+        try:
+            req = urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/" + acc + "/ai/run/@cf/black-forest-labs/flux-1-schnell",
+                                         json.dumps({"prompt": prompt, "steps": 8}).encode(),
+                                         {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                img = (json.loads(r.read().decode()).get("result") or {}).get("image")
+            if img:
+                return base64.b64decode(img), "image/jpeg"
+            _img_note("cloudflare gave no picture")
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                _dead[key] = time.time() + 6 * 3600
+            _img_note("cloudflare: HTTP %s %s" % (e.code, e.read()[:140]))
+        except Exception as e:
+            _img_note("cloudflare: " + str(e)[:140])
     return None
 
 
@@ -11597,7 +11620,7 @@ def _together_image(prompt):
         return None
     try:
         body = {"model": os.environ.get("TOGETHER_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell-Free").strip(),
-                "prompt": prompt, "width": 1024, "height": 768, "steps": 4, "n": 1, "response_format": "b64_json"}
+                "prompt": prompt, "width": 1280, "height": 720, "steps": 4, "n": 1, "response_format": "b64_json"}
         req = urllib.request.Request("https://api.together.xyz/v1/images/generations", json.dumps(body).encode(),
                                      {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -11711,7 +11734,8 @@ def _gen_image_bytes(prompt, seed, quality=None):
 
 
 def _fetch_scene_image(prompt, seed, path):
-    got = _gen_image_bytes(prompt, seed, os.environ.get("DEEP_OQ_SCENE_IMAGE_QUALITY", "medium"))  # video scenes: cheaper
+    got = _gen_image_bytes(prompt + ", sharp focus, highly detailed, crisp, professional cinematic photo, 4k",
+                           seed, os.environ.get("DEEP_OQ_SCENE_IMAGE_QUALITY", "medium"))  # video scenes: cheaper
     if not got:
         return False
     with open(path, "wb") as f:
@@ -11788,7 +11812,7 @@ def _caption_png(text, path, w=1280, h=720):
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     if text.strip():
-        font = _caption_font(40, bool(re.search(r"[\u0900-\u097F]", text)))
+        font = _caption_font(46, bool(re.search(r"[\u0900-\u097F]", text)))
         d = ImageDraw.Draw(img)
         lines, cur = [], ""
         for wd in text.split():
@@ -11801,12 +11825,13 @@ def _caption_png(text, path, w=1280, h=720):
         if cur:
             lines.append(cur)
         lines = lines[:4]
-        lh = 56
-        top = h - 40 - lh * len(lines)
-        d.rectangle([0, top - 16, w, h - 24], fill=(0, 0, 0, 150))
+        lh = 64
+        top = h - 44 - lh * len(lines)
+        d.rectangle([0, top - 18, w, h - 22], fill=(0, 0, 0, 185))
         for i, line in enumerate(lines):
             tw = d.textlength(line, font=font)
-            d.text(((w - tw) / 2, top + i * lh), line, font=font, fill=(255, 255, 255, 255))
+            d.text(((w - tw) / 2, top + i * lh), line, font=font, fill=(255, 255, 255, 255),
+                   stroke_width=2, stroke_fill=(0, 0, 0, 255))
     img.save(path)
 
 
@@ -11964,15 +11989,16 @@ def _makevideo_impl(d):
                       "tpad=stop_mode=clone:stop_duration=30[v0];[v0][1:v]overlay=0:0,format=yuv420p[vout]")
             else:
                 cmd += ["-i", paths[i], "-i", cap]
-                fc = ("[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,"
-                      "zoompan=z='min(zoom+0.0015,1.25)':d=%d:s=1280x720:fps=25[v0];"
+                fc = ("[0:v]scale=2560:1440:flags=lanczos:force_original_aspect_ratio=increase,crop=2560:1440,"
+                      "zoompan=z='min(zoom+0.0008,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=%d:s=1280x720:fps=25,"
+                      "unsharp=5:5:0.8:5:5:0.0[v0];"
                       "[v0][1:v]overlay=0:0,format=yuv420p[vout]" % int(dur * 25))
             if aud:
                 cmd += ["-i", aud]
             else:
                 cmd += ["-f", "lavfi", "-t", "%.2f" % dur, "-i", "anullsrc=r=44100:cl=stereo"]
             cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "2:a", "-af", "aresample=44100,apad",
-                    "-ac", "2", "-ar", "44100", "-t", "%.2f" % dur, "-c:v", "libx264", "-preset", "veryfast",
+                    "-ac", "2", "-ar", "44100", "-t", "%.2f" % dur, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
                     "-pix_fmt", "yuv420p", "-r", "25", "-c:a", "aac", "-b:a", "128k", out]
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=MAX_SECONDS)
             if p.returncode == 0 and os.path.exists(out):
@@ -27847,9 +27873,6 @@ def _db_why():
 
 
 threading.Thread(target=_db_why, daemon=True).start()
-
-
-
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "ingest":
