@@ -5212,13 +5212,25 @@ function block(t){
   fp();fl();return out;
 }
 function fixFences(s){
-  s=String(s||'');const low=s.toLowerCase(),m=/^[ \t]*(?:<!doctype\s+html|<html\b)/im.exec(s);
-  if(m&&low.indexOf('</html>',m.index)>-1&&((s.slice(0,m.index).match(/```/g)||[]).length%2)===0){
+  s=String(s||'');const F='```',cnt=t=>(t.match(/```/g)||[]).length;
+  const low=s.toLowerCase(),m=/<!doctype\s+html|^[ \t]*<html\b/im.exec(s);
+  if(m&&s[m.index-1]!=='`'&&low.indexOf('</html>',m.index)>-1&&cnt(s.slice(0,m.index))%2===0){
     const j=low.lastIndexOf('</html>')+7,after=s.slice(j).replace(/^\s*```[^\n`]*\s*/,'');
-    s=s.slice(0,m.index).replace(/\s+$/,'')+'\n\n```html\n'+s.slice(m.index,j).trim()+'\n```\n\n'+after.replace(/^\s+/,'');
+    s=s.slice(0,m.index).replace(/\s+$/,'')+'\n\n'+F+'html\n'+s.slice(m.index,j).trim()+'\n'+F+'\n\n'+after.replace(/^\s+/,'');
     if(!after.trim())s=s.replace(/\s+$/,'');
   }
-  if((s.match(/```/g)||[]).length%2)s=s.replace(/\s+$/,'')+'\n```';
+  if(cnt(s)%2){
+    const last=s.lastIndexOf(F);
+    if(last>0&&!s.slice(last+3).trim()){
+      const prev=s.lastIndexOf(F,last-1),re=/^[ \t]*(?:<!doctype\s+html|<html\b|<head\b|<body\b|<style\b|<script\b|<\?php|#include\b|from\s+\w+\s+import\b|def\s+\w+\(|function\s+\w+|(?:const|let|var)\s+\w+\s*=|public\s+(?:class|static))/gim;
+      re.lastIndex=prev>=0?prev+3:0;const cm=re.exec(s);
+      if(cm&&cm.index<last){
+        const head=s.slice(0,cm.index).replace(/\s+$/,''),body=s.slice(cm.index,last).replace(/\s+$/,'');
+        s=head+(head?'\n\n':'')+F+(/^\s*</.test(body)?'html':'')+'\n'+body+'\n'+F;
+      }else s=s.slice(0,last).replace(/\s+$/,'');
+    }
+  }
+  if(cnt(s)%2)s=s.replace(/\s+$/,'')+'\n'+F;
   return s;
 }
 function md(src){
@@ -27205,31 +27217,47 @@ def design_prompt_with_pack(task):
     return p62_system_prompt(task) + "\n\n" + p62_preset_prompt(p62_pick(task))
 
 
-_P62_DOC_START = re.compile(r"(?im)^[ \t]*(?:<!doctype\s+html|<html\b)")
+_P62_DOC_START = re.compile(r"(?<!`)<!doctype\s+html|^[ \t]*<html\b", re.I | re.M)
+_P62_CODE_LINE = re.compile(r"^[ \t]*(?:<!doctype\s+html|<html\b|<head\b|<body\b|<style\b|<script\b|<\?php|#include\b|"
+                            r"from\s+\w+\s+import\b|def\s+\w+\(|function\s+\w+|(?:const|let|var)\s+\w+\s*=|public\s+(?:class|static))",
+                            re.I | re.M)
 
 
 def p62_fix_fences(text):
-    """Keeps code blocks correct: an HTML page written without its opening fence is wrapped in one,
-    a stray fence is removed, and an unclosed block is closed. Answers that are already fine are not changed."""
-    if not isinstance(text, str) or "```" not in text and "</html>" not in text.lower():
+    """Keeps code blocks correct. An HTML page written without its opening fence is wrapped in one; a lone closing
+    fence whose opening fence is missing gets an opening fence at the first line that looks like code; an unclosed
+    block is closed. Answers that are already fine are not changed."""
+    if not isinstance(text, str) or not text:
+        return text
+    if "```" not in text and "</html>" not in text.lower():
         return text
     t = text
     low = t.lower()
     m = _P62_DOC_START.search(t)
-    if m and "</html>" in low[m.start():]:
+    if m and "</html>" in low[m.start():] and t[:m.start()].count("```") % 2 == 0:   # a whole page that is NOT in a code block
         i = m.start()
-        if t[:i].count("```") % 2 == 0:            # the page is NOT inside a code block
-            j = low.rfind("</html>") + len("</html>")
-            after = re.sub(r"^\s*```[^\n`]*\s*", "", t[j:], count=1)   # drop the lonely closing fence
-            t = t[:i].rstrip() + "\n\n```html\n" + t[i:j].strip() + "\n```\n\n" + after.lstrip()
-            if not after.strip():
-                t = t.rstrip()
-    if t.count("```") % 2:                          # still unbalanced: close the last block
+        j = low.rfind("</html>") + len("</html>")
+        after = re.sub(r"^\s*```[^\n`]*\s*", "", t[j:], count=1)                  # drop the lonely closing fence
+        t = t[:i].rstrip() + "\n\n```html\n" + t[i:j].strip() + "\n```\n\n" + after.lstrip()
+        if not after.strip():
+            t = t.rstrip()
+    if t.count("```") % 2:
+        last = t.rfind("```")
+        if last > 0 and not t[last + 3:].strip():          # the odd fence is a lone CLOSING fence: the opening one is missing
+            prev = t.rfind("```", 0, last)
+            start = prev + 3 if prev >= 0 else 0
+            cm = _P62_CODE_LINE.search(t, start, last)
+            if cm:
+                k = cm.start()
+                head, body = t[:k].rstrip(), t[k:last].rstrip()
+                t = head + ("\n\n" if head else "") + "```" + ("html" if body.lstrip().startswith("<") else "") + "\n" + body + "\n```"
+            else:
+                t = t[:last].rstrip()
+    if t.count("```") % 2:                                  # still unbalanced: close the last block
         t = t.rstrip() + "\n```"
     return t
 
-
-print("Pack 62 ready: %d design styles, beautiful output for websites, apps, posters, documents and more" % len(P62_PRESETS))
+print("Pack 62 ready: %d design styles, beautiful output for websites, apps, posters, documents and more, code-block repair on" % len(P62_PRESETS))
 # ================= END PACK 62 =================
 def _db_why():
     try:
