@@ -2044,13 +2044,13 @@ def _call(model, messages, temperature, max_tokens, effort=None):
         if getattr(ch, "finish_reason", "") != "length" or not text:
             break
         more_msgs = list(messages) + [{"role": "assistant", "content": text},
-                                       {"role": "user", "content": "Continue exactly where you stopped. Do not repeat anything and do not start over."}]
+                                       {"role": "user", "content": _cont_msg(text)}]
         r = client.chat.completions.create(**_call_kw(model, more_msgs, temperature, max_tokens, effort))
         ch = r.choices[0]
         more = _clean_think(ch.message.content)
         if not more:
             break
-        text += more if text.endswith(("\n", " ")) or more.startswith(("\n", " ")) else " " + more
+        text = _cont_join(text, more)
     return text
 
 def chat_stream(messages, temperature, max_tokens, on_text):
@@ -2087,13 +2087,13 @@ def chat_stream(messages, temperature, max_tokens, on_text):
                 if fin != "length" or not clean:
                     break
                 more_msgs = list(messages) + [{"role": "assistant", "content": clean},
-                                               {"role": "user", "content": "Continue exactly where you stopped. Do not repeat anything and do not start over."}]
+                                               {"role": "user", "content": _cont_msg(clean)}]
                 r2 = client.chat.completions.create(**_call_kw(m, more_msgs, temperature, max_tokens))
                 fin = getattr(r2.choices[0], "finish_reason", "") or ""
                 more = _clean_think(r2.choices[0].message.content)
                 if not more:
                     break
-                clean += more if clean.endswith(("\n", " ")) or more.startswith(("\n", " ")) else " " + more
+                clean = _cont_join(clean, more)
                 on_text(clean)
             if clean:
                 _working["model"] = m
@@ -27259,6 +27259,48 @@ def p62_fix_fences(text):
 
 print("Pack 62 ready: %d design styles, beautiful output for websites, apps, posters, documents and more, code-block repair on" % len(P62_PRESETS))
 # ================= END PACK 62 =================
+# ================= PACK 63: FENCE-SAFE CONTINUATION + REPAIR OF SPLIT CODE BLOCKS =================
+def _cont_msg(text):
+    """Instruction used when a reply was cut off. If the cut happened inside a code block, say so."""
+    if str(text).count("```") % 2 == 1:
+        langs = re.findall(r"```([\w+#.\-]*)", text)
+        lang = (langs[-1] if langs else "") or "code"
+        return ("Your last reply was cut off in the middle of a ```%s code block. Continue the code from the exact character where it stopped. "
+                "Do NOT start with ```, do not repeat anything, and write no explanation. Write ``` only when the code is completely finished." % lang)
+    return "Continue exactly where you stopped. Do not repeat anything and do not start over."
+
+
+def _cont_join(text, more):
+    """Join a continuation to the text. Inside a code block, join with no extra space and drop a re-opened fence."""
+    if text.count("```") % 2 == 1:
+        more = re.sub(r"^\s*```[\w+#.\-]*[ \t]*\n", "", more, count=1)
+        return text + more
+    return text + (more if text.endswith(("\n", " ")) or more.startswith(("\n", " ")) else " " + more)
+
+
+_SPLIT63 = re.compile(r"\n```[ \t]*\n+(<[^`]{20,}?)\n+```[ \t]*(?:html|HTML)?[ \t]*\n")
+
+
+def merge_split_html63(t):
+    """Repairs answers where an HTML page was cut into: code block, loose HTML text, new code block."""
+    if not isinstance(t, str) or "```html" not in t.lower():
+        return t
+    prev = None
+    while prev != t:
+        prev = t
+        t = _SPLIT63.sub(lambda m: "\n" + m.group(1).strip() + "\n", t, count=1)
+    return t
+
+
+_p62_base63 = p62_fix_fences
+
+
+def p62_fix_fences(text):
+    return _p62_base63(merge_split_html63(text))
+
+
+print("Pack 63 ready: fence-safe continuation and split-block repair")
+# ================= END PACK 63 =================
 def _db_why():
     try:
         import psycopg
