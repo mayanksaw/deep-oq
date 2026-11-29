@@ -66,6 +66,13 @@ import base64
 from werkzeug.security import check_password_hash, generate_password_hash
 from groq import Groq
 
+# PACK 62 (end of this file) fills these in: beautiful design rules + 62 style presets
+design_prompt_with_pack = None
+
+
+def wants_design(_t):
+    return False
+
 # Creator profile: edit about_creator.py (same folder) to change the About page and what Deep OQ knows about its creator.
 try:
     from about_creator import PROFILE as CREATOR
@@ -1348,8 +1355,12 @@ def _code():
          "(---) or HTML tags such as <br>; use short bullet lists."},
         {"role": "user", "content": prompt},
     ]
+    _dz = ""
+    if mode == "write" and design_prompt_with_pack and (lang == "HTML/CSS" or wants_design(task)):   # pack62
+        _dz = design_prompt_with_pack(task)
+        msgs[0]["content"] += "\n\n" + _dz
     try:
-        return jsonify(answer=chat(msgs, 0.2, 4096, smart=True))
+        return jsonify(answer=chat(msgs, 0.2, 12000 if _dz else 4096, smart=True))
     except Exception as e:
         print("code failed:", e)
         return jsonify(error=str(e)[:300]), 500
@@ -3233,6 +3244,9 @@ def _deep_oq_raw(session, question, force_exam=False, emit=None):
               "web search) are exact or current: trust them over your own arithmetic "
               "and memory, and do not mention the tools. When a result says 'Current holder (incumbent)', that is "
               "the answer; never prefer your older memory over it." + (" " + me if me else ""))
+    if design_prompt_with_pack and wants_design(question):   # pack62: make it beautiful
+        emit("status", "Designing")
+        sysmsg += "\n\n" + design_prompt_with_pack(question)
     base = [{"role": "system", "content": sysmsg}] + history
     user = ((know + "\n\n" if know else "")
             + ("TOOL RESULTS:\n" + tool_text + "\n\n" if tool_text else "")
@@ -11769,8 +11783,11 @@ def _agent_app(desc, job):
              "no external libraries, no network calls, no localStorage requirement, responsive, modern clean design, works fully offline. Make it "
              "genuinely functional with sensible default data and good UX. Output ONLY the HTML, starting with <!DOCTYPE html>."},
             {"role": "user", "content": str(desc or "")[:3000]}]
+    if design_prompt_with_pack:   # pack62: make it beautiful
+        msgs[0]["content"] += ("\n\n" + design_prompt_with_pack(str(desc or ""))
+                               + "\nA Google Fonts <link> is the only external resource allowed; the page must still look good with system fonts if it fails to load.")
     try:
-        out = chat(msgs, temperature=0.3, max_tokens=7000, smart=True) or ""
+        out = chat(msgs, temperature=0.3, max_tokens=12000, smart=True) or ""
     except Exception as e:
         return "Could not build the app: %s" % e
     m = re.search(r"```(?:html)?\s*(<!doctype.*?)```", out, re.S | re.I)
@@ -26936,6 +26953,248 @@ PAGE = PAGE.replace(
     "const j=await call('/api/device/pair/new',{});if(!j.code)throw new Error('Could not make a code. Wait a few seconds and press Link a new device again.');", 1)
 print("Pack 61 ready: link code no longer depends on the database")
 # ================= END PACK 61 =================
+# ================= PACK 62: BEAUTIFUL DESIGN FOR EVERYTHING (paste BELOW Pack 61, above `if __name__ == "__main__":`) =================
+# Deep OQ now designs like a studio: websites, apps, posters, documents, slides, charts, games and logos get a real
+# palette, font pairing, hero section, responsive layout and working buttons. No random stock photos, no lorem ipsum.
+# 62 ready-made style presets (barber, cafe, gym, clinic, AI, wedding, festival ...) are picked from the request.
+# It is used by chat, the Code section (write mode) and the live app builder. Everything is inside this one file.
+P62_CORE = """You are a senior product designer AND front-end engineer. Everything you make must look
+like it was designed by a professional studio: intentional, polished, attractive.
+
+PROCESS (do silently, before writing code):
+1. Decide who it is for and the mood (e.g. barber shop = classic, bold, masculine, warm).
+2. Pick ONE palette: a dark or light ground, a text colour, ONE main accent (+ at most one
+   second accent). Define them as CSS variables. Text contrast must be at least 4.5:1.
+3. Pick ONE font pairing from Google Fonts (a strong display font for headings + a clean body
+   font). Never leave the browser default font.
+4. Use a spacing scale (8, 16, 24, 32, 48, 64, 96 px) with generous whitespace.
+
+QUALITY BAR:
+- Visual hierarchy: one big confident headline, clear sub-text, one obvious main button.
+- Layout: max-width container (about 1200px), flexbox/grid, mobile-first and responsive.
+  Nothing may overflow or break at 360px wide.
+- Hero section first: headline, one-line promise, primary + secondary button, a strong visual.
+- Sections have a purpose and variety (alternate background tones, cards, lists, split layouts).
+  Do NOT make a plain centred title with a grid of boxes.
+- Details that make it feel premium: rounded or crisp consistent corners, subtle borders,
+  soft shadows, hover and focus states on every link/button, smooth scroll, gentle reveal
+  animations (respect prefers-reduced-motion), sticky nav, footer.
+- Real, specific copy written for THIS business. Never lorem ipsum, never "Heading 1".
+- Do not invent facts: no fake reviews, fake statistics, fake addresses or phone numbers.
+  Put unknown facts in ONE clearly marked config block at the top of the script, with
+  readable placeholders like [YOUR PHONE].
+- Every button and nav link must work (anchor to a section, tel:, WhatsApp link, form).
+- Accessible: real <button>/<a>, labels on inputs, alt text, visible focus, lang attribute.
+
+IMAGES (very important):
+- NEVER use random stock-photo URLs (picsum.photos, source.unsplash.com, placeholder.com,
+  loremflickr ...). They show unrelated pictures (strawberries on a barber site).
+- Instead use: inline SVG illustrations/icons, CSS shapes and gradients, patterns, or a
+  tidy labelled placeholder tile ("Add your photo") that the owner can replace.
+- If a real photo is needed, put the image path in the config block and leave a placeholder.
+
+OUTPUT:
+- Return ONE complete, self-contained file in a single code block. No half-finished parts.
+- No emoji used as icons. Use inline SVG instead.
+"""
+
+# ----------------------------------------------------------------------------
+# 2. EXTRA RULES PER TYPE
+# ----------------------------------------------------------------------------
+P62_TYPE_RULES = {
+    "website": """WEBSITE: hero, services/features, why-us, gallery, contact/booking, footer.
+Add a working call-to-action (WhatsApp or tel link, or a form that opens WhatsApp).
+Show opening hours, highlight today, show an Open/Closed badge if hours are known.
+Include a mobile hamburger menu. Use <title>, meta description and viewport.""",
+
+    "app_ui": """APP SCREEN / DASHBOARD: clear navigation, consistent card system, readable data tables,
+empty states, loading states, one primary action per screen. Use real-looking sample data
+that is obviously sample. Charts must be labelled with readable axes.""",
+
+    "poster": """POSTER / FLYER / SOCIAL POST: one focal point, 2 fonts max, big type, strong contrast,
+lots of breathing room, align to a grid. Include only the essential information.""",
+
+    "document": """DOCUMENT / REPORT / RESUME / LETTER: clean typographic hierarchy (title, headings,
+body, captions), comfortable line length (60-80 characters), consistent spacing, tables
+with header rows. Looks good printed (use @media print).""",
+
+    "presentation": """SLIDES: one idea per slide, large type (28px+ body), maximum 6 lines, a consistent
+layout, strong title slide and closing slide, visuals or diagrams instead of walls of text.""",
+
+    "chart": """CHART / DATA VIZ: choose the right chart for the data, direct labels instead of
+legends when possible, colour-blind-safe palette, no 3D, light gridlines, clear title that
+states the takeaway.""",
+
+    "game": """GAME: smooth controls (keyboard and touch), clear score/lives UI, start and game-over
+screens, restart button, juicy feedback (animation, small effects), consistent art style.""",
+
+    "image_svg": """SVG / ILLUSTRATION / LOGO: simple bold shapes, a limited palette (3-5 colours),
+a clear silhouette that works small, balanced composition, a viewBox so it scales.""",
+
+    "code": """CODE / TOOL / CLI: clean structure, helpful comments, input validation, friendly error
+messages. If it has a UI, apply all the design rules above to the UI too.""",
+}
+
+P62_KEYWORDS = {
+    "website":      ["website", "web site", "landing page", "webpage", "web page", "portfolio", "homepage", "html"],
+    "app_ui":       ["app", "dashboard", "ui", "screen", "interface", "admin panel", "mockup"],
+    "poster":       ["poster", "flyer", "banner", "invitation", "card", "social post", "thumbnail", "menu design"],
+    "document":     ["resume", "cv", "report", "letter", "document", "proposal", "invoice", "brochure"],
+    "presentation": ["presentation", "slides", "slide deck", "ppt", "pitch deck"],
+    "chart":        ["chart", "graph", "plot", "visualization", "visualisation", "infographic"],
+    "game":         ["game", "snake", "tetris", "quiz game", "puzzle"],
+    "image_svg":    ["logo", "svg", "illustration", "icon", "drawing", "art"],
+    "code":         ["script", "function", "program", "api", "bot", "tool", "cli"],
+}
+
+
+def p62_detect_type(task: str) -> str:
+    """Guess what the user wants made. Falls back to 'website'."""
+    t = task.lower()
+    best, score = "website", 0
+    for kind, words in P62_KEYWORDS.items():
+        s = sum(1 for w in words if re.search(r"\b" + re.escape(w) + r"\b", t))
+        if s > score:
+            best, score = kind, s
+    return best
+
+
+def p62_system_prompt(task: str) -> str:
+    """The full system prompt to give your model for this request."""
+    kind = p62_detect_type(task)
+    return P62_CORE + "\n" + P62_TYPE_RULES.get(kind, "") + f"\n\n(Detected type: {kind})"
+
+
+
+# key, label, keywords, ground, panel, text, accent, accent2, heading font, body font, mood
+_P62_RAW = [
+ ("barber", "Barber shop / men's salon", "barber,salon,haircut,beard,shave,gents", "#14110F", "#1D1915", "#F3EDE2", "#D2A94F", "#B23A2E", "Barlow Condensed", "Inter", "classic, bold, warm, masculine"),
+ ("beauty", "Beauty salon / makeup", "beauty,parlour,parlor,makeup,bridal,ladies,nail", "#FFF7F5", "#FFFFFF", "#2B1F22", "#A8405F", "#E8A6A0", "Cormorant Garamond", "Manrope", "soft, elegant, feminine"),
+ ("spa", "Spa / wellness", "spa,massage,wellness,ayurveda", "#F4F1EA", "#FFFFFF", "#25312B", "#3F6B57", "#C9A96E", "Cormorant Garamond", "DM Sans", "calm, natural, premium"),
+ ("restaurant", "Restaurant / dining", "restaurant,dining,biryani,food,menu,dhaba", "#1A0F0B", "#26170F", "#F6EBDD", "#E0813A", "#B5341F", "Playfair Display", "Inter", "warm, appetising, rich"),
+ ("cafe", "Cafe / coffee / tea", "cafe,coffee,tea,chai,espresso", "#F6EFE6", "#FFFFFF", "#2E1F16", "#8A4B24", "#D9A35F", "Fraunces", "DM Sans", "cosy, handcrafted"),
+ ("bakery", "Bakery / sweets", "bakery,cake,pastry,sweets,mithai,dessert", "#FFF6EC", "#FFFFFF", "#3B2314", "#B4531F", "#F2B66D", "DM Serif Display", "Nunito", "sweet, friendly, homemade"),
+ ("gym", "Gym / fitness", "gym,fitness,crossfit,bodybuilding,workout", "#0B0B0C", "#17171A", "#F5F5F5", "#C6F432", "#FF4D2E", "Anton", "Inter", "intense, energetic, bold"),
+ ("yoga", "Yoga / meditation", "yoga,meditation,mindfulness,zen", "#F3F7F2", "#FFFFFF", "#1F2D26", "#2F7A5E", "#E3B873", "Lora", "Nunito", "peaceful, airy, grounded"),
+ ("clinic", "Clinic / doctor / hospital", "clinic,doctor,hospital,medical,health,physio", "#F5FAFC", "#FFFFFF", "#0F2A3A", "#0B6E99", "#2BB3A3", "Plus Jakarta Sans", "Inter", "trustworthy, clean, caring"),
+ ("dental", "Dental clinic", "dentist,dental,teeth,orthodontic", "#F4FBFB", "#FFFFFF", "#0E2B30", "#0A7C86", "#7CD1C8", "Outfit", "Inter", "fresh, clean, friendly"),
+ ("school", "School / coaching / tuition", "school,coaching,tuition,classes,course,teacher", "#F7F9FF", "#FFFFFF", "#14213D", "#2F54EB", "#FFB703", "Poppins", "Nunito", "bright, motivating, clear"),
+ ("law", "Law firm / advocate", "law,lawyer,advocate,legal,attorney", "#101820", "#18232F", "#EDE7DA", "#C2A25B", "#8FA3B8", "Cormorant Garamond", "Source Sans 3", "authoritative, refined"),
+ ("realestate", "Real estate / builder", "real estate,property,builder,flat,apartment,plot", "#FAFAF7", "#FFFFFF", "#1B2A2F", "#0F5C5C", "#D08C3A", "Playfair Display", "Inter", "premium, trustworthy"),
+ ("photo", "Photography studio", "photography,photographer,photo studio,shoot", "#0C0C0C", "#161616", "#EFEFEF", "#FF7A59", "#9AA0A6", "Syne", "Inter", "cinematic, minimal, image-first"),
+ ("wedding", "Wedding / invitation", "wedding,marriage,shaadi,engagement,invitation,couple", "#FBF4EE", "#FFFFFF", "#3A2A2A", "#A5473B", "#D4AF6A", "Cormorant Garamond", "Lato", "romantic, elegant, golden"),
+ ("travel", "Travel / tours", "travel,tour,trip,holiday,tourism,yatra", "#07202B", "#0D3042", "#F1F7F8", "#FFB347", "#3DC1D3", "Poppins", "Inter", "adventurous, vivid"),
+ ("hotel", "Hotel / resort", "hotel,resort,stay,homestay,lodge", "#1B1613", "#26201B", "#F4ECE0", "#C9A063", "#7A8F7B", "Playfair Display", "Lato", "luxurious, welcoming"),
+ ("startup", "Startup / agency", "startup,company,agency,business,services", "#0B1020", "#131A33", "#EEF1FF", "#7C8CFF", "#35E0C2", "Space Grotesk", "Inter", "modern, confident, techy"),
+ ("saas", "SaaS / software product", "saas,software,platform,product,app landing,tool", "#FFFFFF", "#F5F7FB", "#0F172A", "#4F46E5", "#06B6D4", "Plus Jakarta Sans", "Inter", "clean, crisp, product-led"),
+ ("ai", "AI / chatbot / ML", "ai,artificial intelligence,chatbot,machine learning,llm,assistant", "#08090D", "#12141C", "#ECEFF7", "#8B7CFF", "#3DDCFF", "Sora", "Inter", "futuristic, smart, glowing"),
+ ("fintech", "Fintech / crypto / trading", "fintech,finance,payments,crypto,trading,stock,wallet", "#06130F", "#0E211B", "#E8F5EE", "#2EE59D", "#F5C451", "Manrope", "Inter", "sharp, data-driven"),
+ ("bank", "Bank / insurance / loans", "bank,insurance,loan,investment,mutual fund", "#F6F8FB", "#FFFFFF", "#0B1F3A", "#124A9C", "#E0A82E", "Libre Baskerville", "Public Sans", "stable, secure, formal"),
+ ("fashion", "Fashion / clothing store", "fashion,clothing,apparel,garments,streetwear,saree", "#FAF8F5", "#FFFFFF", "#111111", "#B7410E", "#D8C3A5", "Playfair Display", "Work Sans", "editorial, stylish"),
+ ("jewelry", "Jewellery / gold", "jewelry,jewellery,gold,diamond,ornaments", "#120F0C", "#1C1712", "#F5EBD9", "#D4AF37", "#8E6B3E", "Cinzel", "Lato", "opulent, timeless"),
+ ("electronics", "Electronics / mobile shop", "electronics,mobile shop,gadgets,computer store,laptop", "#0A0F1A", "#121B2C", "#EAF2FF", "#2D9CFF", "#FF8A3D", "Rubik", "Inter", "techy, deal-friendly"),
+ ("grocery", "Grocery / supermarket", "grocery,supermarket,kirana,vegetables,fruits,mart", "#F6FBF3", "#FFFFFF", "#1E3A1E", "#2E7D32", "#F9A825", "Nunito", "Karla", "fresh, friendly, value"),
+ ("farm", "Farm / agriculture / organic", "farm,agriculture,organic,kisan,dairy,crops", "#F4F1E4", "#FFFFFF", "#2B3A1F", "#46701F", "#C99A2E", "Bitter", "Karla", "earthy, honest, natural"),
+ ("pet", "Pet shop / pet care", "pet,dog,cat,pet shop,grooming pets,puppy", "#FFF8EF", "#FFFFFF", "#3A2B1F", "#A94A10", "#3AA6A0", "Fredoka", "Nunito", "playful, warm"),
+ ("vet", "Veterinary clinic", "vet,veterinary,animal clinic,animal hospital", "#F2FAF6", "#FFFFFF", "#153A2E", "#187354", "#F2A33A", "Outfit", "Inter", "caring, clean"),
+ ("kids", "Kids / toys / playschool", "kids,toys,children,kindergarten,playschool,nursery school", "#FFF9E8", "#FFFFFF", "#2A2A55", "#C72A50", "#3BB4F2", "Baloo 2", "Nunito", "colourful, joyful"),
+ ("music", "Music / band / singer", "music,band,singer,album,artist,song,studio recording", "#100A1A", "#1A1228", "#F3ECFF", "#B66DFF", "#FF5CA8", "Unbounded", "Inter", "expressive, bold"),
+ ("events", "DJ / party / concert", "dj,party,concert,festival night,live show", "#0A0A0F", "#14141C", "#F5F5FA", "#00E5FF", "#FF2E88", "Bebas Neue", "Inter", "loud, neon, high-energy"),
+ ("gaming", "Gaming / esports", "gaming,esports,game store,gamer,tournament", "#0B0F14", "#121A24", "#E6F1FF", "#00FFA3", "#FF3D71", "Orbitron", "Exo 2", "sci-fi, competitive"),
+ ("film", "Film / video / YouTube", "film,cinema,movie,production,youtube,video,vlog", "#0D0D0F", "#17171B", "#EEE9E0", "#E2584A", "#C9B27C", "Bebas Neue", "Inter", "dramatic, cinematic"),
+ ("gallery", "Art gallery / artist", "art,gallery,painting,exhibition,sculpture", "#F7F5F0", "#FFFFFF", "#1A1A1A", "#C2410C", "#3F3F46", "Playfair Display", "Inter", "curated, quiet, gallery-white"),
+ ("architecture", "Architecture studio", "architecture,architect,design studio,civil design", "#EFEDE8", "#FAF9F6", "#1C1C1C", "#A64B17", "#5B6770", "Archivo", "Archivo", "structured, minimal"),
+ ("interior", "Interior / furniture", "interior,decor,furniture,home decor,carpenter", "#F5EFE8", "#FFFFFF", "#2B2520", "#8A5A3B", "#6B7F6A", "DM Serif Display", "DM Sans", "warm, tasteful"),
+ ("construction", "Construction / contractor", "construction,contractor,civil,engineering works,infrastructure", "#14161A", "#1E2127", "#F2F2F2", "#FFB400", "#8A94A3", "Oswald", "Inter", "strong, industrial"),
+ ("auto", "Car dealership / showroom", "car,automobile,dealership,showroom,used cars,vehicle", "#0B0C0F", "#15171C", "#F0F1F4", "#F0525E", "#A8B2C1", "Chivo", "Inter", "sleek, powerful"),
+ ("garage", "Garage / car wash / mechanic", "car wash,detailing,garage,mechanic,workshop,tyre", "#0A1624", "#11233A", "#EAF4FF", "#19B5FE", "#FFD23F", "Teko", "Inter", "trusty, fast"),
+ ("logistics", "Courier / logistics", "courier,logistics,delivery,transport,cargo,shipping", "#F6F7F9", "#FFFFFF", "#14212E", "#BF4600", "#0F4C81", "Archivo", "Inter", "reliable, moving"),
+ ("ngo", "NGO / charity", "ngo,charity,donation,foundation,trust,volunteer", "#FFF8F0", "#FFFFFF", "#2B2B3A", "#C13A4D", "#2A9D8F", "Fraunces", "Nunito", "human, hopeful"),
+ ("temple", "Temple / spiritual / astrology", "temple,spiritual,puja,religious,astrology,pandit,mandir", "#FFF4E0", "#FFFFFF", "#4A1F0F", "#B5400F", "#D9A21B", "Cinzel", "Lora", "devotional, warm, saffron"),
+ ("blog", "News / blog / magazine", "news,blog,magazine,article,newsletter", "#FFFFFF", "#F6F6F6", "#151515", "#C8102E", "#6B7280", "Playfair Display", "Source Serif 4", "editorial, readable"),
+ ("devfolio", "Developer portfolio", "developer,portfolio,programmer,coder,software engineer,github", "#0D1117", "#161B22", "#E6EDF3", "#58A6FF", "#3FB950", "JetBrains Mono", "Inter", "terminal-inspired, precise"),
+ ("creative", "Designer / creative portfolio", "designer,creative,freelancer,illustrator,ui ux", "#F4F1EC", "#FFFFFF", "#161616", "#C93207", "#2C2C2C", "Syne", "Inter", "expressive, editorial"),
+ ("resume", "Resume / CV", "resume,cv,biodata", "#FFFFFF", "#F6F7F9", "#1B1F24", "#2457C5", "#6B7280", "Merriweather", "Source Sans 3", "clean, scannable"),
+ ("university", "University / college", "university,college,academy,institute,campus", "#F7F6F1", "#FFFFFF", "#1B2540", "#7A1F2B", "#C9A24B", "Libre Baskerville", "Source Sans 3", "scholarly, established"),
+ ("books", "Library / bookstore / publisher", "library,books,bookstore,publisher,author,novel", "#F5EFE3", "#FFFFFF", "#2E2418", "#7B3F1D", "#4F6B58", "Crimson Pro", "Lora", "literary, cosy"),
+ ("florist", "Florist / nursery / garden", "florist,flowers,garden,nursery,plants,bouquet", "#FFF6F7", "#FFFFFF", "#3A2330", "#B83A64", "#4F8A5B", "Playfair Display", "Nunito", "blooming, delicate"),
+ ("tattoo", "Tattoo / piercing studio", "tattoo,piercing,ink studio", "#0E0E0E", "#181818", "#EDEDED", "#EE4F52", "#B8B8B8", "Abril Fatface", "Inter", "edgy, high-contrast"),
+ ("nightlife", "Nightclub / bar / lounge", "nightclub,club,lounge,bar,pub,cocktail", "#0A0612", "#150C22", "#F4EEFF", "#FF3EA5", "#7C4DFF", "Syne", "Inter", "moody, neon, premium"),
+ ("sports", "Sports club / academy", "sports,club,cricket,football,sports academy,stadium,team", "#0B1B14", "#11291D", "#EEF8F1", "#4ADE80", "#FACC15", "Teko", "Inter", "athletic, dynamic"),
+ ("bike", "Bike / motorcycle shop", "bike,cycle,motorcycle,bullet,two wheeler", "#111111", "#1B1B1B", "#F4F4F4", "#FF6B00", "#C0C0C0", "Oswald", "Inter", "rugged, speedy"),
+ ("tailor", "Tailor / boutique stitching", "tailor,tailoring,stitching,alteration,designer wear", "#F8F3EC", "#FFFFFF", "#2A2320", "#7D2E3D", "#C0954B", "Cormorant Garamond", "Karla", "bespoke, refined"),
+ ("laundry", "Laundry / dry cleaning", "laundry,dry clean,cleaning service,washing,housekeeping", "#F2F9FF", "#FFFFFF", "#0E2A47", "#0865BF", "#5CD0E6", "Outfit", "Inter", "fresh, crisp"),
+ ("repair", "Repair / service center", "repair,service center,mobile repair,appliance,ac service", "#0C1117", "#151D27", "#EAF0F7", "#3DDC97", "#FFB020", "Rubik", "Inter", "practical, dependable"),
+ ("festival", "Festival / sale / offer", "diwali,festival,holi,eid,navratri,sale,offer,christmas,new year", "#2A0A12", "#3A1019", "#FFF1D6", "#FFB703", "#FF5D8F", "Yatra One", "Poppins", "festive, rich, celebratory"),
+ ("ecommerce", "Online store / e-commerce", "ecommerce,shop,store,online store,catalog,products", "#FFFFFF", "#F7F7F8", "#101114", "#D61F48", "#111827", "Plus Jakarta Sans", "Inter", "clear, conversion-focused"),
+ ("cloudkitchen", "Cloud kitchen / tiffin / snacks", "food delivery,cloud kitchen,tiffin,street food,snacks,fast food", "#FFF5E6", "#FFFFFF", "#2D1B0E", "#C93E1A", "#F2A900", "Poppins", "Nunito", "tasty, quick, bold"),
+ ("conference", "Conference / webinar / corporate", "conference,seminar,webinar,summit,corporate,meetup,hackathon", "#0E1424", "#162038", "#EEF2FF", "#6C93FF", "#FFC145", "Sora", "Inter", "professional, energetic"),
+ ("default", "General / elegant default", "", "#0F1115", "#181B22", "#F1F3F6", "#5B8CFF", "#F2B134", "Plus Jakarta Sans", "Inter", "modern, clean, balanced"),
+]
+
+_P62_FIELDS = ("key", "label", "keywords", "ground", "panel", "text", "accent", "accent2", "head", "body", "mood")
+P62_PRESETS = [dict(zip(_P62_FIELDS, r)) for r in _P62_RAW]
+for _p62p in P62_PRESETS:
+    _p62p["keywords"] = [k.strip() for k in _p62p["keywords"].split(",") if k.strip()]
+
+assert len(P62_PRESETS) == 62, f"pack62 must contain 62 presets, has {len(P62_PRESETS)}"
+
+
+def p62_pick(task: str) -> dict:
+    """Return the best-matching preset for the request (longer keyword matches win)."""
+    t = " " + task.lower() + " "
+    best, best_score = P62_PRESETS[-1], 0
+    for p in P62_PRESETS[:-1]:
+        score = 0
+        for kw in p["keywords"]:
+            if re.search(r"(?<![a-z])" + re.escape(kw) + r"(?![a-z])", t):
+                score += len(kw)
+        if score > best_score:
+            best, best_score = p, score
+    return best
+
+
+def _p62_gf(name: str) -> str:
+    return name.replace(" ", "+")
+
+
+def p62_preset_prompt(p: dict) -> str:
+    """Text block telling the model exactly which look to use."""
+    link = (f"https://fonts.googleapis.com/css2?family={_p62_gf(p['head'])}:wght@400;600;700"
+            f"&family={_p62_gf(p['body'])}:wght@400;500;600&display=swap")
+    return f"""DESIGN PRESET: {p['label']}  (mood: {p['mood']})
+Use EXACTLY this look (define as CSS variables on :root):
+  --bg:{p['ground']}; --panel:{p['panel']}; --text:{p['text']}; --accent:{p['accent']}; --accent-2:{p['accent2']};
+Fonts: headings "{p['head']}", body "{p['body']}", load with:
+  <link href="{link}" rel="stylesheet">
+Use --accent for the main buttons and key highlights, --accent-2 sparingly (small details only).
+Text on --accent buttons must stay readable (use --bg as the text colour on them).
+Alternate section backgrounds between --bg and --panel for rhythm."""
+
+
+
+_P62_MAKE = r"(?:make|build|create|design|generate|code|develop|write|draw|prepare|need|want|give me)"
+_P62_THING = (r"(?:web\s?site|web\s?page|landing\s?page|home\s?page|portfolio|poster|flyer|banner|brochure|logo|icon|"
+          r"dashboard|ui|ux|mock\s?up|app|game|resume|cv|invitation|card|presentation|slides?|infographic|chart|"
+          r"html|page|menu|template|theme|store|shop|invoice|certificate|thumbnail)")
+
+
+def wants_design(text: str) -> bool:
+    """True when the request is to MAKE something visual (so the design rules should be used)."""
+    t = (text or "").lower()
+    if len(t) > 6000:      # pasted documents / long code: not a design request
+        return False
+    return bool(re.search(r"\b" + _P62_MAKE + r"\b.{0,60}\b" + _P62_THING + r"\b", t)
+                or re.search(r"\b" + _P62_THING + r"\b.{0,40}\b(?:for|of)\b", t) and re.search(r"\b" + _P62_MAKE + r"\b", t))
+
+
+def design_prompt_with_pack(task):
+    """Full design instructions for this request: general rules + the matching style preset."""
+    return p62_system_prompt(task) + "\n\n" + p62_preset_prompt(p62_pick(task))
+
+
+print("Pack 62 ready: %d design styles, beautiful output for websites, apps, posters, documents and more" % len(P62_PRESETS))
+# ================= END PACK 62 =================
 def _db_why():
     try:
         import psycopg
