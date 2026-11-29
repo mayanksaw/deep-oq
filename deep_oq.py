@@ -1604,6 +1604,8 @@ def _rotate(part, kw):
             except Exception as e:
                 last = e
                 msg = str(e).lower()
+                if "413" in msg or "request too large" in msg:
+                    raise                      # too big for every key, rotating won't help
                 if n > 1 and any(w in msg for w in ("429", "rate limit", "rate_limit", "quota", "limit reached")):
                     daily = "per day" in msg or "tpd" in msg or "daily" in msg
                     _cool[(i, model)] = time.time() + (3600 if daily else 60)
@@ -25045,7 +25047,7 @@ print("Pack 55 ready: Agent reads many pages at once (toolbox read_many)")
 # Replaces the old Pack 56. Paste just ABOVE:  if __name__ == "__main__":
 
 # ---------- 1. free-tier limits: small outputs, dead models skipped, 413/429 handled ----------
-OQ_OUT = 3000000
+OQ_OUT = 30000
 FAST_CANDIDATES[:] = [m for m in FAST_CANDIDATES if m != "llama-3.1-8b-instant"]
 _DEADM56 = set()
 _IN_CHARS56 = 15000
