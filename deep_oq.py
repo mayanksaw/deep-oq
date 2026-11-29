@@ -25045,7 +25045,7 @@ print("Pack 55 ready: Agent reads many pages at once (toolbox read_many)")
 # Replaces the old Pack 56. Paste just ABOVE:  if __name__ == "__main__":
 
 # ---------- 1. free-tier limits: small outputs, dead models skipped, 413/429 handled ----------
-OQ_OUT = 3000
+OQ_OUT = 3000000
 FAST_CANDIDATES[:] = [m for m in FAST_CANDIDATES if m != "llama-3.1-8b-instant"]
 _DEADM56 = set()
 _IN_CHARS56 = 15000
