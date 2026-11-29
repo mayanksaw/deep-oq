@@ -17963,9 +17963,8 @@ PAGE = (PAGE
 # Turn off every paid provider, even if a key is still set on Render.
 CLAUDE_ON = False
 CLAUDE_KEY = ""
-OPENAI_KEY = ""
 POLLINATIONS_KEY = ""
-for _paid in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "REPLICATE_API_TOKEN", "POLLINATIONS_KEY"):
+for _paid in ("ANTHROPIC_API_KEY", "REPLICATE_API_TOKEN", "POLLINATIONS_KEY"):
     os.environ.pop(_paid, None)
 
 # Pictures: free services only (Cloudflare, Together, Hugging Face, Stable Horde)
@@ -27303,6 +27302,82 @@ def p62_fix_fences(text):
 
 print("Pack 63 ready: fence-safe continuation and split-block repair")
 # ================= END PACK 63 =================
+# ================= PACK 64: fixes from the Render logs + GPT-4o support =================
+# 1. Groq model problems (404 for qwen3.6, 429 "1000 output tokens per minute" for qwen3.8)
+for _l64 in (SMART_CANDIDATES, FAST_CANDIDATES):
+    _l64[:] = [m for m in _l64 if m != "qwen/qwen3.6-27b"]
+try:
+    _DEADM56.add("qwen/qwen3.6-27b")
+except NameError:
+    pass
+_MODEL_MAX_OUT["qwen/qwen3.8-27b"] = 900      # that model's free limit is 1000 output tokens per minute
+VISION_MODELS[:] = [m for m in VISION_MODELS if m != "qwen/qwen3.6-27b"]
+
+# 2. Wikipedia 429: proper User-Agent, cache, and a short retry
+_GJ64 = {}
+
+
+def _get_json(url):
+    hit = _GJ64.get(url)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    ua = "DeepOQ/1.0 (%s; contact: %s)" % (os.environ.get("DEEP_OQ_URL", "https://deep-oq.onrender.com"),
+                                          os.environ.get("WIKI_CONTACT", "owner@deep-oq.onrender.com"))
+    last = None
+    for i in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = json.load(r)
+            if len(_GJ64) > 400:
+                _GJ64.clear()
+            _GJ64[url] = (time.time(), data)
+            return data
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 429 and i < 2:
+                time.sleep(1.5 * (i + 1))
+                continue
+            raise
+    raise last
+
+
+# 3. UptimeRobot / health checks must never get 401
+def _health_pass64():
+    p = request.path
+    if p in ("/health", "/api/db/health"):
+        return jsonify(ok=True) if p == "/health" else p60_health()
+    if p == "/" and request.method == "HEAD":
+        return "", 200
+    return None
+
+
+app.before_request_funcs.setdefault(None, []).insert(0, _health_pass64)
+
+# 4. GPT-4o does not accept the "reasoning" setting: send plain requests
+def openai_json(prompt, schema, name="result", effort="low"):
+    if not OPENAI_KEY:
+        return None
+    try:
+        r = _openai_client().responses.create(
+            model=OPENAI_MODELS[0], input=prompt, max_output_tokens=2000,
+            text={"format": {"type": "json_schema", "name": name, "schema": schema, "strict": True}})
+        return json.loads(r.output_text)
+    except Exception as e:
+        print("openai json failed:", str(e)[:160])
+        return None
+
+
+def _openai_vision(prompt, image):
+    r = _openai_client().responses.create(
+        model=OPENAI_MODELS[0], max_output_tokens=4000,
+        input=[{"role": "user", "content": [{"type": "input_text", "text": prompt},
+                                            {"type": "input_image", "image_url": image}]}])
+    return (r.output_text or "").strip()
+
+
+print("Pack 64 ready: model fixes, Wikipedia retry, health checks, GPT-4o compatibility")
+# ================= END PACK 64 =================
 def _db_why():
     try:
         import psycopg
