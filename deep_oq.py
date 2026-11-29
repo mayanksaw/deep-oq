@@ -2109,9 +2109,16 @@ def chat_stream(messages, temperature, max_tokens, on_text):
 #   CEREBRAS_API_KEY (free, very fast), GEMINI_API_KEY (free, Google), OPENROUTER_API_KEY (free models)
 EXTRA_PROVIDERS = []
 for _name, _keyvar, _url, _modvar, _mod in (
-        ("cerebras", "CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/chat/completions", "CEREBRAS_MODEL", "gpt-oss-120b"),
+        ("nvidia", "NVIDIA_API_KEY", "https://integrate.api.nvidia.com/v1/chat/completions",
+         "NVIDIA_MODEL", "meta/llama-3.3-70b-instruct"),
         ("gemini", "GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
          "GEMINI_MODEL", "gemini-flash-latest"),
+        ("mistral", "MISTRAL_API_KEY", "https://api.mistral.ai/v1/chat/completions",
+         "MISTRAL_MODEL", "mistral-large-latest"),
+        ("sambanova", "SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions",
+         "SAMBANOVA_MODEL", "Meta-Llama-3.3-70B-Instruct"),
+        ("cerebras", "CEREBRAS_API_KEY", "https://api.cerebras.ai/v1/chat/completions",
+         "CEREBRAS_MODEL", "gpt-oss-120b"),
         ("openrouter", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions",
          "OPENROUTER_MODEL", "openrouter/free")):
     _k = os.environ.get(_keyvar, "").strip()
