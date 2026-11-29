@@ -3202,6 +3202,11 @@ _CREATOR_RE = re.compile(
     r"|\b(?:your|ur|deep\s*oq'?s?)\s+(?:creat(?:or|er)|developer|founder|owner|maker)\b"
     r"|\babout\s+(?:the\s+|your\s+|ur\s+)?(?:creat(?:or|er)|developer|founder|owner)\s*[?.!]*$"
     r"|\b(?:who\s+is|about|know\s+about)\s+mayank\b"
+    r"|\b(?:creat(?:or|er)|developer|dev|founder|owner|maker|builder|programmer|engineer)\s+(?:of|behind|for)\s+(?:the\s+)?(?:this\s+)?(?:deep\s*oq|app|ai|bot|website|site|chat)\b"
+    r"|\bwho\s+(?:is\s+|was\s+)?(?:the\s+)?(?:behind|real\s+developer\s+of|real\s+creator\s+of)\s+(?:deep\s*oq|this\s+(?:app|ai|bot|website|site))\b"
+    r"|\bdeep\s*oq\s+(?:ka|ke|ki)\s+(?:developer|creator|owner|malik|founder)\b"
+    r"|\b(?:deep\s*oq|tumhe|tujhe|aapko|apko|isko|(?:is|ye|yeh)\s+(?:app|ai|bot|website))\s+(?:ko\s+)?kisne\s+(?:bana|bnaya|banaya|banaye)"
+    r"|\bdeep\s*oq\s+kisne\b|\bकिसने\s+(?:तुम्हें|आपको|इसे|दीप\s*ओक्यू)?\s*बनाया"
     r"|\bmayank\s+kumar\s+saw\b)", re.I)
 
 
@@ -9786,7 +9791,7 @@ const mv=document.querySelector('#mv'),cine=document.querySelector('#cine'),csta
 let cinema=false,csize=1,is360=false,blobUrl='',loaded=false,texSet=false,lastFile=null;
 let mode='flat',viewBtn=null,texL=null,texR=null,stGrp=null,mono=null,inXR=false;
 const MODE_NEXT={flat:'sbs',sbs:'ou',ou:'360','360':'flat'},MODE_NAME={flat:'2D',sbs:'3D side by side',ou:'3D top bottom','360':'360'};
-const cineBtns=[];
+const cineBtns=[];let placeBtn=null;
 const cb=(label,x,y,fn)=>cineBtns.push(addBtn(label,x,y,fn,cine,'cbtn'));
 const hms=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 function updateCstat(msg){
@@ -9866,7 +9871,7 @@ cb('Restart',-0.43,0.45,()=>{if(mv.getAttribute('src'))mv.currentTime=0});
 cb('Theatre: On',0.43,0.45,()=>{theaterOn=!theaterOn;applyTheater();const b=cineBtns[cineBtns.length-1];b.setAttribute('text','value','Theatre: '+(theaterOn?'On':'Off'))});
 cb('Place: Auto',1.3,0.45,()=>{setPlace(PLACES[(PLACES.indexOf(place)+1)%PLACES.length])});placeBtn=cineBtns[cineBtns.length-1];
 /* ===== 3D movie theatre: lit room with depth. The screen is a real light, so seats and walls get lit by the picture ===== */
-let theater=null,theaterOn=true,lvl=1,lvlTarget=1,glow=null,gctx=null,amb=null,sl=null,sl2=null,K=1,place='auto',envs={},placeBtn=null;
+let theater=null,theaterOn=true,lvl=1,lvlTarget=1,glow=null,gctx=null,amb=null,sl=null,sl2=null,K=1,place='auto',envs={};
 function initTheater(){
   if(theater||!window.AFRAME)return;
   const T=AFRAME.THREE,G=new T.Group();
