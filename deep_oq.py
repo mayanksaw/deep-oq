@@ -26240,6 +26240,37 @@ def _brave59(q, n):
             for x in ((j.get("web") or {}).get("results") or []) if str(x.get("url", "")).startswith("http")]
 
 
+def _tavily59(q, n):
+    """Tavily search: free plan, no card (TAVILY_API_KEY from tavily.com)."""
+    key = os.environ.get("TAVILY_API_KEY", "").strip()
+    if not key:
+        return []
+    body = json.dumps({"query": q[:380], "max_results": min(n, 10), "search_depth": "basic"}).encode()
+    req = urllib.request.Request("https://api.tavily.com/search", body,
+                                 {"Content-Type": "application/json", "Authorization": "Bearer " + key, "User-Agent": _UA59})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        j = json.loads(r.read(2_000_000).decode("utf-8", "replace"))
+    return [{"title": str(x.get("title", ""))[:140], "body": str(x.get("content", ""))[:400], "url": x.get("url", "")}
+            for x in (j.get("results") or []) if str(x.get("url", "")).startswith("http")]
+
+
+def _wiki59(q, n):
+    """Wikipedia search: free, no key, rarely blocks Render. Gives real pages the reader can open."""
+    url = ("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=%d&srsearch=%s"
+           % (min(max(n, 3), 5), urllib.parse.quote(q[:200])))
+    req = urllib.request.Request(url, headers={"User-Agent": "DeepOQ/1.0 (https://deep-oq.onrender.com; research assistant)",
+                                               "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        j = json.loads(r.read(1_000_000).decode("utf-8", "replace"))
+    out = []
+    for x in ((j.get("query") or {}).get("search") or []):
+        t = str(x.get("title", "")).strip()
+        if t:
+            out.append({"title": t + " - Wikipedia", "body": re.sub(r"<[^>]+>", "", str(x.get("snippet", "")))[:400],
+                        "url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(t.replace(" ", "_"))})
+    return out
+
+
 def _bing_rss59(q, n):
     mkt = os.environ.get("DEEP_OQ_MARKET", "en-IN")
     url = "https://www.bing.com/search?format=rss&count=%d&setmkt=%s&q=%s" % (n + 4, mkt, urllib.parse.quote(q[:250]))
@@ -26300,7 +26331,7 @@ def web_search(query, n=5):
         return hit[1]
     want = max(n, 8)
     res = []
-    for fn in (_brave59, _bing_rss59, _bing_html59):
+    for fn in (_wiki59, _tavily59, _brave59, _bing_rss59, _bing_html59):
         try:
             res = _dedupe59(res + fn(str(query), want))
         except Exception as e:
