@@ -2167,6 +2167,8 @@ def _extra_chat(messages, temperature, max_tokens, only=None):
     for name, url, key, model in EXTRA_PROVIDERS:
         if only and name != only:
             continue
+        if _dead.get("bp_" + name, 0) > time.time():   # this backup failed hard a moment ago: do not ask it again yet
+            continue
         try:
             if name == "gemini":  # Google's own endpoint; the newer AQ. keys need this one
                 system = "\n".join(m["content"] for m in messages if m["role"] == "system" and isinstance(m["content"], str))
@@ -2196,7 +2198,14 @@ def _extra_chat(messages, temperature, max_tokens, only=None):
                 return text
         except Exception as e:
             last = e
-            print("backup provider", name, "failed:", str(e)[:160])
+            _code = getattr(e, "code", 0)
+            if _code in (401, 403, 404, 410):    # retired model or rejected key: skip for 6 hours
+                _dead["bp_" + name] = time.time() + 6 * 3600
+                print("backup provider", name, "failed: HTTP", _code, "- skipped for 6h. Check its key, or set", name.upper() + "_MODEL to a current model name.")
+            else:
+                if _code == 429 or "timed out" in str(e).lower():   # busy or slow: short pause
+                    _dead["bp_" + name] = time.time() + 300
+                print("backup provider", name, "failed:", str(e)[:160])
     raise last or RuntimeError("no backup provider")
 
 
@@ -5316,7 +5325,7 @@ async function api(url,body){
   return r;
 }
 
-const ACTS='<div class="acts"><button type="button" class="mini" data-copy="msg">Copy</button> <button type="button" class="mini" data-speak>Listen</button> <button type="button" class="mini" data-regen>Regenerate</button></div>';
+const ACTS='<div class="acts"><button type="button" class="mini" data-copy="msg">Copy</button> <button type="button" class="mini" data-speak>Listen</button> <button type="button" class="mini" data-regen>Regenerate</button> <button type="button" class="mini" data-share>Share</button> <button type="button" class="mini" data-follow="Explain that again in much simpler words, with one easy example.">Simpler</button> <button type="button" class="mini" data-follow="Give me that answer again in 3 short bullet points.">Shorter</button></div>';
 function paint(bot,text){
   bot.classList.remove('thinking');bot.raw=text;
   const near=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<140;
@@ -5383,6 +5392,19 @@ log.addEventListener('click',e=>{
   }
   const sp=e.target.closest('[data-speak]');
   if(sp){speakText(sp.closest('.turn').raw||'',sp);return}
+  const sh=e.target.closest('[data-share]');
+  if(sh){
+    const txt=((sh.closest('.turn').raw||'').slice(0,3500))+'\n\n- Deep OQ, made by Mayank Kumar Saw';
+    const old=sh.textContent;
+    (async()=>{
+      try{if(navigator.share){await navigator.share({title:'Deep OQ',text:txt});return}}catch(er){if(er&&er.name==='AbortError')return}
+      window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener');
+      sh.textContent='Opened';setTimeout(()=>sh.textContent=old,1400);
+    })();
+    return;
+  }
+  const fu=e.target.closest('[data-follow]');
+  if(fu&&!busy){ask(fu.dataset.follow);return}
   const rg=e.target.closest('[data-regen]');
   if(rg&&!busy){const t=rg.closest('.turn'),q=t.q;if(!q)return;dropN=t.classList.contains('err')?0:2;t.previousElementSibling&&t.previousElementSibling.remove();t.remove();const keep=rsOn;rsOn=!!t.rs;ask(q);rsOn=keep;return}
   const ed=e.target.closest('[data-edit]');
@@ -11989,16 +12011,16 @@ def _makevideo_impl(d):
                       "tpad=stop_mode=clone:stop_duration=30[v0];[v0][1:v]overlay=0:0,format=yuv420p[vout]")
             else:
                 cmd += ["-i", paths[i], "-i", cap]
-                fc = ("[0:v]scale=2560:1440:flags=lanczos:force_original_aspect_ratio=increase,crop=2560:1440,"
-                      "zoompan=z='min(zoom+0.0008,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=%d:s=1280x720:fps=25,"
-                      "unsharp=5:5:0.8:5:5:0.0[v0];"
+                fc = ("[0:v]scale=1920:1080:flags=bicubic:force_original_aspect_ratio=increase,crop=1920:1080,"
+                      "zoompan=z='min(zoom+0.0006,1.1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=%d:s=1280x720:fps=25,"
+                      "unsharp=3:3:0.7:3:3:0.0[v0];"
                       "[v0][1:v]overlay=0:0,format=yuv420p[vout]" % int(dur * 25))
             if aud:
                 cmd += ["-i", aud]
             else:
                 cmd += ["-f", "lavfi", "-t", "%.2f" % dur, "-i", "anullsrc=r=44100:cl=stereo"]
             cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "2:a", "-af", "aresample=44100,apad",
-                    "-ac", "2", "-ar", "44100", "-t", "%.2f" % dur, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                    "-ac", "2", "-ar", "44100", "-t", "%.2f" % dur, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "21",
                     "-pix_fmt", "yuv420p", "-r", "25", "-c:a", "aac", "-b:a", "128k", out]
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=MAX_SECONDS)
             if p.returncode == 0 and os.path.exists(out):
