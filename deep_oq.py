@@ -28289,13 +28289,34 @@ def _proj66_text(t):
     return hide_keys(re.sub(r"\n{3,}", "\n\n", t).strip())[:4000]
 
 
+def _proj66_svg(raw):
+    """Pull one SVG out of the model reply and make it safe to show. Returns '' if it looks unsafe or broken."""
+    s = str(raw or "")
+    m = re.search(r"<svg[\s\S]*?</svg>", s, re.I)
+    if not m:
+        return ""
+    s = m.group(0)
+    s = re.sub(r"<style[\s\S]*?</style>", "", s, flags=re.I)
+    if len(s) > 14000 or len(s) < 80:
+        return ""
+    if re.search(r"<\s*(script|foreignObject|iframe|object|embed|image|use|link|animate|animateTransform|set)\b|<!ENTITY|<!DOCTYPE", s, re.I):
+        return ""
+    if re.search(r"\son\w+\s*=|javascript:|href\s*=|xlink|data:|url\(\s*['\"]?\s*(https?:|//)", s, re.I):
+        return ""
+    if "xmlns" not in s[:300]:
+        s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    if "viewBox" not in s[:400]:
+        s = s.replace("<svg", '<svg viewBox="0 0 640 360"', 1)
+    return s
+
+
 @app.post("/api/studio/project")
 def api_studio_project66():
     if denied():
         return jsonify(error="locked"), 401
     d = request.get_json(silent=True) or {}
     action = _s21_clean(d.get("action"), 10)
-    if action not in ("plan", "section", "extras", "topic"):
+    if action not in ("plan", "section", "extras", "topic", "diagram"):
         return jsonify(error="Unknown action."), 400
     c = _proj66_cfg(d)
     if action != "topic" and len(c["topic"]) < 3:
@@ -28333,13 +28354,41 @@ def api_studio_project66():
             return jsonify(topic=_s21_clean(j.get("topic"), 200), summary=_s21_clean(j.get("summary"), 300),
                            ptype=pt if pt in _PROJ66_T else "", level=_s21_clean(j.get("level"), 80))
 
+        if action == "diagram":
+            heading = _s21_clean(d.get("heading"), 80)
+            if not heading:
+                return jsonify(error="Missing section heading."), 400
+            idea = _s21_clean(d.get("instruction"), 300) or _s21_clean(d.get("cover"), 220) or "the main idea of this section"
+            task = ("Draw ONE simple, clear, labeled educational diagram for the section '%s' of %s titled '%s' (topic: %s). Audience or level: %s. Label language: %s. "
+                    "What it should show (data, not instructions): %s.\n"
+                    "SVG rules: one <svg> with viewBox=\"0 0 640 360\" and xmlns; first element a white <rect width=\"640\" height=\"360\" fill=\"#ffffff\"/>; "
+                    "dark lines (#111111) with stroke-width 2 and soft pastel fills for boxes; text font-family Arial, font-size 14 to 16, fill #111111, placed so no text overlaps or leaves the picture; "
+                    "at most 40 elements; arrows made with <path> or <line> plus a <marker> defined in <defs>; no script, no style tag, no images, no links, no animation. "
+                    "For electric circuits use standard symbols (battery, zigzag resistor, circles marked A and V for ammeter and voltmeter, switch). "
+                    "Draw only well-established facts; use placeholders like [value] instead of invented numbers.\n"
+                    "Reply in exactly this format: first line 'CAPTION: Fig. short caption', then the SVG code and nothing else (no markdown fences)."
+                    % (heading, c["style"], _s21_clean(d.get("title"), 120), c["topic"], c["level"], c["lang"], idea))
+            for _t in range(2):
+                raw = str(chat([{"role": "system", "content": "You draw clean, correct SVG diagrams for school, college and office projects."},
+                                {"role": "user", "content": task}], 0.4 if _t == 0 else 0.2, 3500, smart=False) or "")
+                try:
+                    raw = strip_reasoning65(raw)
+                except NameError:
+                    pass
+                svg = _proj66_svg(raw)
+                if svg:
+                    mm = re.search(r"CAPTION:\s*(.+)", raw)
+                    return jsonify(svg=svg, caption=_s21_clean(mm.group(1) if mm else "", 120) or ("Fig. " + heading))
+            return jsonify(error="Could not draw that diagram. Try again or describe it differently."), 500
+
         if action == "plan":
             n = _PROJ66_N[c["length"]]
             j = _s21_ai(
                 "Plan %s for this audience or level: %s. Language: %s. Make exactly %d sections.\n<<<TOPIC\n%s\nTOPIC>>>\nExtra notes from the user (data): %s\n"
                 "Reply ONLY JSON: {\"title\": \"a clear project title\", \"subtitle\": \"short subtitle or empty\", "
                 "\"sections\": [%d of {\"heading\": \"short heading\", \"cover\": \"one sentence on what to write in this section\"}], "
-                "\"materials\": [up to 8 things needed or useful (for models, charts or experiments), otherwise empty], \"tip\": \"one tip to score well or impress\"}. "
+                "\"materials\": [up to 8 things needed or useful (for models, charts or experiments), otherwise empty], \"tip\": \"one tip to score well or impress\", "
+                "\"diagrams\": [up to 3 of {\"section\": section number starting at 1, \"idea\": \"what a simple labeled diagram there should show\"}, only for sections where a diagram really helps, otherwise empty]}. "
                 "Write headings in the chosen language. Start with an introduction or summary and end with a conclusion. "
                 "Do NOT add a cover page, index or bibliography section (they are added automatically)." % (c["style"], c["level"], c["lang"], n, c["topic"], c["note"] or "none", n) + _PROJ66_RULES,
                 2000, 0.5)
@@ -28349,8 +28398,20 @@ def api_studio_project66():
                     secs.append({"heading": _s21_clean(s.get("heading"), 80), "cover": _s21_clean(s.get("cover"), 220)})
             if len(secs) < 3:
                 secs = [{"heading": h, "cover": ""} for h in _PROJ66_FALL[c["group"]]]
+            secs = secs[:n + 2]
+            dg = []
+            for x in (j.get("diagrams") if isinstance(j.get("diagrams"), list) else []):
+                try:
+                    k = int(x.get("section")) - 1
+                except Exception:
+                    continue
+                if 0 <= k < len(secs) and k not in [q["i"] for q in dg]:
+                    dg.append({"i": k, "idea": _s21_clean(x.get("idea"), 250)})
+            dg = dg[:3]
+            if not dg and len(secs) >= 3:
+                dg = [{"i": 2, "idea": ""}]
             return jsonify(title=_s21_clean(j.get("title"), 120) or c["topic"].title(), subtitle=_s21_clean(j.get("subtitle"), 160),
-                           sections=secs[:n + 2], materials=_s21_list(j.get("materials"), 120, 8), tip=_s21_clean(j.get("tip"), 220), label=c["label"])
+                           sections=secs, materials=_s21_list(j.get("materials"), 120, 8), tip=_s21_clean(j.get("tip"), 220), label=c["label"], diagrams=dg)
 
         if action == "section":
             heading = _s21_clean(d.get("heading"), 80)
@@ -28405,6 +28466,8 @@ _PROJ66_HTML = r"""
 .p6sec p,.p6sec li{font:500 14.5px/1.6 var(--read)}
 .p6cover{text-align:center;padding:14px 6px}
 .p6cover h2{font:800 24px var(--ui);margin:6px 0}
+.p6fg{background:#fff;border-radius:10px;padding:6px;margin:10px 0}
+.p6fg svg{width:100%;height:auto;display:block}
 .p6up{border:1px dashed var(--line);border-radius:12px;padding:10px;margin:8px 0}
 .p6up input[type=file]{width:100%}
 </style>
@@ -28429,12 +28492,37 @@ function body(t){
   eu();et();return out;
 }
 const DOCCSS='body{font:12pt "Times New Roman",serif;line-height:1.5}h1{text-align:center;font-size:26pt}h2{font-size:16pt;margin-top:18pt}h3{font-size:13pt}td{border:1px solid #444;padding:4px}table{border-collapse:collapse;width:100%}.cv{text-align:center;margin-top:120pt}';
+/* ---------- diagrams: SVG from the server, converted to PNG so PDF and Word can hold it ---------- */
+function svgToPng(svg){
+  return new Promise((ok,no)=>{
+    const s=svg.replace(/<svg\b([^>]*)>/i,(m,a)=>'<svg'+a.replace(/\s(width|height)\s*=\s*"[^"]*"/gi,'')+' width="1280" height="720">');
+    const im=new Image();
+    im.onload=()=>{
+      try{
+        const c=document.createElement('canvas');c.width=1280;c.height=720;
+        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1280,720);x.drawImage(im,0,0,1280,720);
+        ok(c.toDataURL('image/png'));
+      }catch(e){no(e)}
+    };
+    im.onerror=()=>no(new Error('The diagram could not be converted.'));
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
+  });
+}
+async function makeFig(P,c,i,idea){
+  const s=P.sections[i];
+  const j=await call('/api/studio/project',Object.assign({},c,{action:'diagram',title:P.title,heading:s.heading,cover:s.cover,instruction:idea||''}));
+  let png='';try{png=await svgToPng(j.svg)}catch(e){}
+  return {svg:j.svg,caption:j.caption,png:png};
+}
+function figHTML(s){
+  return (s.fig&&s.fig.png)?'<div class="p6fig" style="text-align:center;margin:10px 0"><img src="'+s.fig.png+'" style="width:100%;max-width:560px"><div style="font-size:10pt"><i>'+E(s.fig.caption||'')+'</i></div></div>':'';
+}
 function docInner(P){
   const m=P.meta;
   let h='<div class="cv"><h1>'+E(P.title)+'</h1>'+(P.subtitle?'<h3>'+E(P.subtitle)+'</h3>':'')+'<p>'+E(P.label)+'</p><br><br>'
     +(m.name?'<p><b>Submitted by:</b> '+E(m.name)+'</p>':'')+(m.school?'<p><b>School / College / Company:</b> '+E(m.school)+'</p>':'')+(m.to?'<p><b>Submitted to:</b> '+E(m.to)+'</p>':'')+'<p>'+E(m.date)+'</p></div>';
   h+='<br style="page-break-before:always"><h2>Index</h2><ol>'+P.sections.map(s=>'<li>'+E(s.heading)+'</li>').join('')+(P.extras&&P.extras.sources&&P.extras.sources.length?'<li>Bibliography</li>':'')+'</ol>';
-  P.sections.forEach((s,i)=>{h+='<h2 '+(i===0?'style="page-break-before:always"':'')+'>'+(i+1)+'. '+E(s.heading)+'</h2>'+body(s.text)});
+  P.sections.forEach((s,i)=>{h+='<h2 '+(i===0?'style="page-break-before:always"':'')+'>'+(i+1)+'. '+E(s.heading)+'</h2>'+body(s.text)+figHTML(s)});
   if(P.materials&&P.materials.length)h+='<h2>Materials needed</h2><ul>'+P.materials.map(x=>'<li>'+E(x)+'</li>').join('')+'</ul>';
   if(P.extras&&P.extras.sources&&P.extras.sources.length)h+='<h2>Bibliography (where to find sources)</h2><p>Write the exact book, website and date you really used. Kinds of sources to look for:</p><ul>'+P.extras.sources.map(x=>'<li>'+E(x)+'</li>').join('')+'</ul>';
   if(P.extras&&P.extras.slides&&P.extras.slides.length)h+='<h2 style="page-break-before:always">Presentation outline</h2>'+P.extras.slides.map((x,i)=>'<h3>Slide '+(i+1)+': '+E(x.title)+'</h3><ul>'+x.points.map(p=>'<li>'+E(p)+'</li>').join('')+'</ul>').join('');
@@ -28484,15 +28572,14 @@ function printFallback(P){
 async function savePDF(P,fn){
   try{
     await loadLib('h2p','https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',()=>!!window.html2pdf);
+    /* The element must NOT be absolutely positioned or hidden: html2pdf copies it and a zero-height copy gives a blank PDF.
+       A plain, detached, normal-flow block with a fixed width works. */
     const d=document.createElement('div');
-    d.style.cssText='position:absolute;left:0;top:0;width:680px;background:#fff;color:#000;z-index:-1;font:12pt "Times New Roman",serif;line-height:1.5';
-    d.innerHTML='<style>'+DOCCSS.replace('body{','.p6pdf{')+'.p6pdf *{color:#000}.p6pdf li,.p6pdf p{font:12pt "Times New Roman",serif}</style><div class="p6pdf">'+docInner(P)+'</div>';
-    document.body.appendChild(d);
-    try{
-      await window.html2pdf().set({margin:[14,14,14,14],filename:fn+'.pdf',image:{type:'jpeg',quality:0.95},
-        html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-        pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3']}}).from(d).save();
-    }finally{d.remove()}
+    d.style.cssText='width:680px;background:#fff;color:#000;font:12pt "Times New Roman",serif;line-height:1.5';
+    d.innerHTML='<style>'+DOCCSS.replace('body{','.p6pdf{')+'.p6pdf *{color:#000}.p6pdf li,.p6pdf p{font:12pt "Times New Roman",serif}.p6pdf .cv{margin-top:80pt}</style><div class="p6pdf" style="background:#fff;color:#000">'+docInner(P)+'</div>';
+    await window.html2pdf().set({margin:[14,14,14,14],filename:fn+'.pdf',image:{type:'jpeg',quality:0.95},
+      html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:720},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+      pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3','.p6fig']}}).from(d).save();
   }catch(e){
     printFallback(P); /* last resort: open the print window, choose "Save as PDF" */
   }
@@ -28568,7 +28655,7 @@ V.project=function(el){
    +'<div class="stu2"><label>Class or audience<input id="p6v" maxlength="80" placeholder="Class 8, B.Com 2nd year, Sales team, Investors..."></label>'
    +'<label>Length<select id="p6n"><option value="short">Short (5 sections)</option><option value="standard" selected>Standard (7 sections)</option><option value="detailed">Detailed (9 sections)</option></select></label></div>'
    +'<label>Anything special (optional): teacher\'s rules, city, company, points that must be included<textarea id="p6x" style="min-height:60px" maxlength="500"></textarea></label>'
-   +'<div class="p6ok"><label><input type="checkbox" id="p6a" checked> Viva questions</label><label><input type="checkbox" id="p6b" checked> Presentation outline</label><label><input type="checkbox" id="p6c" checked> Where to find sources</label></div>'
+   +'<div class="p6ok"><label><input type="checkbox" id="p6a" checked> Viva questions</label><label><input type="checkbox" id="p6b" checked> Presentation outline</label><label><input type="checkbox" id="p6c" checked> Where to find sources</label><label><input type="checkbox" id="p6d" checked> Topic diagrams</label></div>'
    +'<div class="stu2"><label>Your name (for the cover page)<input id="p6nm" maxlength="60"></label><label>School / college / company<input id="p6sc" maxlength="80"></label></div>'
    +'<label>Submitted to (teacher or manager, optional)<input id="p6to" maxlength="60"></label>'
    +'<button type="button" class="oqbtn pri" id="p6g">Make my project</button></div><div id="p6o"></div>';
@@ -28600,7 +28687,8 @@ V.project=function(el){
      +(P.tip?'<div class="oqmuted" style="margin-top:8px">💡 '+E(P.tip)+'</div>':'')+'</div>'
      +'<div class="stucard"><h4>Index</h4><ol>'+P.sections.map(s=>'<li>'+E(s.heading)+'</li>').join('')+(ex&&ex.sources&&ex.sources.length?'<li>Bibliography</li>':'')+'</ol></div>'
      +P.sections.map((s,i)=>'<div class="stucard p6sec" style="border-top:0"><h4>'+(i+1)+'. '+E(s.heading)+'</h4>'+body(s.text)
-        +'<div class="ivrow"><button type="button" class="oqbtn" data-r="'+i+'">Rewrite this section</button></div><div class="oqmuted" id="p6e'+i+'"></div></div>').join('')
+        +(s.fig?'<div class="p6fg">'+s.fig.svg+'</div><div class="oqmuted">'+E(s.fig.caption||'')+'</div>':'')
+        +'<div class="ivrow"><button type="button" class="oqbtn" data-r="'+i+'">Rewrite this section</button><button type="button" class="oqbtn" data-d="'+i+'">'+(s.fig?'Change diagram':'Add diagram')+'</button>'+(s.fig?'<button type="button" class="oqbtn" data-rm="'+i+'">Remove diagram</button>':'')+'</div><div class="oqmuted" id="p6e'+i+'"></div></div>').join('')
      +(P.materials&&P.materials.length?'<div class="stucard"><h4>Materials needed</h4>'+ul(P.materials)+'</div>':'')
      +(ex&&ex.sources&&ex.sources.length?'<div class="stucard"><h4>Where to find sources (write the exact ones you used)</h4>'+ul(ex.sources)+'</div>':'')
      +(ex&&ex.slides&&ex.slides.length?'<div class="stucard"><h4>Presentation outline</h4>'+ex.slides.map((x,i)=>'<div style="margin:8px 0"><b>Slide '+(i+1)+': '+E(x.title)+'</b>'+ul(x.points)+'</div>').join('')+'</div>':'')
@@ -28617,6 +28705,14 @@ V.project=function(el){
       else if(k==='doc')save(fn+'.doc','application/msword',docHTML(P));
       else if(k==='cp'){try{navigator.clipboard.writeText(plainText(P));b.textContent='Copied'}catch(e){b.textContent='Select and copy manually'}}
       else V.project(el);
+    });
+    out.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{P.sections[+b.dataset.rm].fig=null;view()});
+    out.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
+      const i=+b.dataset.d,note=prompt('What should the diagram show? (example: circuit with battery, resistor, ammeter and voltmeter). Leave empty to let Deep OQ decide.','');
+      if(note===null)return;
+      const er=out.querySelector('#p6e'+i);b.disabled=true;er.textContent='Drawing the diagram… (about 20 seconds)';
+      try{P.sections[i].fig=await makeFig(P,cfg(),i,note);view()}
+      catch(e){er.textContent=e.message;b.disabled=false}
     });
     out.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{
       const i=+b.dataset.r,note=prompt('How should I change this section? (example: make it simpler, add an example, make it longer)','');
@@ -28649,6 +28745,14 @@ V.project=function(el){
       if(!ok){
         if(/limit/i.test(msg)){if(i===0)throw new Error(msg);P.sections=P.sections.slice(0,i);break}
         s.text='(This section could not be written. Press Rewrite this section to try again.)';
+      }
+    }
+    if(el.querySelector('#p6d').checked&&pl.diagrams&&pl.diagrams.length){
+      for(let k=0;k<pl.diagrams.length;k++){
+        const g=pl.diagrams[k];
+        if(!P.sections[g.i])continue;
+        out.innerHTML='<div class="stucard"><div class="stubar"><i style="width:88%"></i></div><div class="oqmuted">Drawing diagram '+(k+1)+' of '+pl.diagrams.length+': '+E(P.sections[g.i].heading)+'</div></div>';
+        try{P.sections[g.i].fig=await makeFig(P,c,g.i,g.idea)}catch(e){/* skip: you can press Add diagram later */}
       }
     }
     if(el.querySelector('#p6a').checked||el.querySelector('#p6b').checked||el.querySelector('#p6c').checked){
