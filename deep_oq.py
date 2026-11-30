@@ -28211,13 +28211,17 @@ def admin_regress_status65():
 
 print("Pack 65 ready: injection marking, honesty notice, format and numbered-question repair, reasoning strip, regression tests (/api/admin/regress65)")
 # ================= END PACK 65 =================
-# ================= PACK 66: PROJECT MAKER v2 (school, college and office projects on any topic) =================
+# ================= PACK 66: PROJECT MAKER v3 (school, college and office projects on any topic) =================
 # Paste BELOW Pack 65 and ABOVE `if __name__ == "__main__":`. Needs Pack 21 (Studio).
 # REPLACE the whole old Pack 66 with this one.
-# What's new in v2:
-#   - Upload a file (PDF, TXT, MD, CSV) or a photo/image and Deep OQ reads it and fills in the topic for you
-#   - "Download text" removed; "Download PDF" added (the project is converted to a real PDF file)
-#   - FIX: PDF no longer cuts text on the left side; added "Print / Save as PDF" button as a backup
+# What's new in v3 (diagram fix):
+#   - Circuit diagrams (Ohm's law, resistor, ammeter, voltmeter...) are now drawn from a CORRECT built-in template:
+#     battery, switch, resistor, ammeter in series and voltmeter in parallel, with labels that never touch the wires
+#   - V-I graph for Ohm's law is also a built-in template (straight line through the origin)
+#   - Other topics: the AI only gives the steps (words); the server draws neat boxes and arrows, so nothing overlaps
+#   - Diagram is auto-cropped to its content, so there is no big empty white space (also in PDF and Word)
+#   - Old free-hand AI drawing is kept only as the last backup
+# Earlier (v2): upload a file/photo to find the topic, Download PDF, Print / Save as PDF backup
 # Works in 3 steps so long projects fit the free-model limits:
 #   1) plan   : title + section list      2) section : writes one section at a time      3) extras : viva, slides, sources guide
 # Extra action: "topic" reads uploaded text (or an image) and suggests the topic.
@@ -28326,6 +28330,123 @@ def _proj66_svg(raw):
     return s
 
 
+# ---------- built-in diagrams (always neat: fixed positions, labels placed away from the wires) ----------
+_PROJ66_SVG_HEAD = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" font-family="Arial, Helvetica, sans-serif" font-size="15">'
+                    '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">'
+                    '<path d="M0,0 L10,5 L0,10 z" fill="#111111"/></marker></defs>'
+                    '<rect width="640" height="360" fill="#ffffff"/>')
+
+
+def _proj66_circuit_svg():
+    """Ohm's law circuit: battery + switch + resistor + ammeter in SERIES, voltmeter in PARALLEL across the resistor."""
+    return (_PROJ66_SVG_HEAD
+            # wires and components (no fill)
+            + '<g fill="none" stroke="#111111" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">'
+              '<path d="M120,270 V186"/><path d="M120,174 V90 H200"/>'                      # left side, battery gap
+              '<path d="M110,186 H130" stroke-width="5"/><path d="M100,174 H140" stroke-width="3"/>'   # battery plates (long = +)
+              '<path d="M200,90 L242,66"/><path d="M250,90 H520 V138"/>'                    # open switch blade, top wire
+              '<path d="M520,182 V270 H370"/>'                                              # right side down (ammeter gap above)
+              '<polyline points="370,270 355,270 347,250 331,290 315,250 299,290 291,270 270,270"/>'  # resistor zigzag
+              '<path d="M270,270 H120"/>'                                                   # bottom wire to battery
+              '<path d="M270,270 V215 H298"/><path d="M342,215 H370 V270"/>'                # voltmeter branch (parallel)
+              '<path d="M380,70 H440" marker-end="url(#ah)"/>'                              # current direction arrow
+              '</g>'
+            # meters and dots
+              '<circle cx="520" cy="160" r="22" fill="#e3f4f8" stroke="#111111" stroke-width="2.5"/>'
+              '<circle cx="320" cy="215" r="22" fill="#fdecd6" stroke="#111111" stroke-width="2.5"/>'
+              '<circle cx="200" cy="90" r="3.5" fill="#111111"/><circle cx="250" cy="90" r="3.5" fill="#111111"/>'
+              '<circle cx="270" cy="270" r="4.5" fill="#111111"/><circle cx="370" cy="270" r="4.5" fill="#111111"/>'
+            # text
+              '<g fill="#111111" text-anchor="middle">'
+              '<text x="520" y="166" font-weight="bold">A</text><text x="320" y="221" font-weight="bold">V</text>'
+              '<text x="552" y="165" text-anchor="start">Ammeter</text>'
+              '<text x="320" y="178">Voltmeter</text>'
+              '<text x="320" y="312">Resistor (R)</text>'
+              '<text x="225" y="50">Switch (S)</text>'
+              '<text x="410" y="58">Current (I)</text>'
+              '<text x="92" y="184" text-anchor="end">Battery</text>'
+              '<text x="150" y="174" text-anchor="start">+</text><text x="150" y="196" text-anchor="start">-</text>'
+              '<text x="320" y="348" font-size="13" fill="#444444">Ammeter in series, voltmeter in parallel with the resistor</text>'
+              '</g></svg>')
+
+
+def _proj66_vi_graph_svg():
+    """V-I graph of an ohmic conductor: straight line through the origin."""
+    return (_PROJ66_SVG_HEAD
+            + '<g fill="none" stroke="#111111" stroke-width="2.5" stroke-linecap="round">'
+              '<path d="M110,290 H565" marker-end="url(#ah)"/><path d="M110,290 V40" marker-end="url(#ah)"/>'
+              '<path d="M110,290 L500,100" stroke="#1d5fd1" stroke-width="3"/></g>'
+              '<g fill="#1d5fd1"><circle cx="200" cy="246" r="4.5"/><circle cx="300" cy="197" r="4.5"/><circle cx="400" cy="149" r="4.5"/></g>'
+              '<g fill="#111111" text-anchor="middle">'
+              '<text x="335" y="332">Voltage V (volts)</text>'
+              '<text transform="translate(48,165) rotate(-90)">Current I (amperes)</text>'
+              '<text x="97" y="308" text-anchor="end">O</text>'
+              '<text x="430" y="205" text-anchor="start">Slope = 1/R</text>'
+              '<text x="330" y="70" font-size="14" fill="#444444">Straight line through the origin: I is proportional to V</text>'
+              '</g></svg>')
+
+
+def _proj66_flow_svg(labels):
+    """Neat boxes and arrows (snake layout, max 3 per row). The AI only supplies the words."""
+    import textwrap
+    from xml.sax.saxutils import escape
+    labels = [str(x).strip() for x in labels if str(x).strip()][:6]
+    n = len(labels)
+    if n < 2:
+        return ""
+    per = n if n <= 3 else (2 if n == 4 else 3)
+    rows = (n + per - 1) // per
+    bw, bh, gap, vgap = 170, 76, 50, 60
+    total = per * bw + (per - 1) * gap
+    x0 = (640 - total) / 2.0
+    H = rows * bh + (rows - 1) * vgap + 80
+    cols = ["#e8f1fb", "#fdf1dc", "#e6f6e9", "#f6e8f6", "#fbe9e7", "#eef2d9"]
+    pos = []
+    for i in range(n):
+        r, c = i // per, i % per
+        if r % 2 == 1:
+            c = per - 1 - c
+        pos.append((x0 + c * (bw + gap), 40 + r * (bh + vgap), r))
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 %d" font-family="Arial, Helvetica, sans-serif" font-size="15">' % H,
+           '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111111"/></marker></defs>',
+           '<rect width="640" height="%d" fill="#ffffff"/>' % H]
+    for i in range(n - 1):
+        x, y, r = pos[i]
+        nx, ny, nr = pos[i + 1]
+        if nr == r:
+            if r % 2 == 0:
+                a, b = (x + bw, y + bh / 2.0), (nx - 2, ny + bh / 2.0)
+            else:
+                a, b = (x, y + bh / 2.0), (nx + bw + 2, ny + bh / 2.0)
+        else:
+            a, b = (x + bw / 2.0, y + bh), (nx + bw / 2.0, ny - 2)
+        svg.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="#111111" stroke-width="2.5" fill="none" marker-end="url(#ah)"/>' % (a[0], a[1], b[0], b[1]))
+    for i, lab in enumerate(labels):
+        x, y, r = pos[i]
+        lines = textwrap.wrap(lab, 18)[:3] or [lab[:18]]
+        svg.append('<rect x="%.1f" y="%.1f" width="%d" height="%d" rx="10" fill="%s" stroke="#111111" stroke-width="2"/>' % (x, y, bw, bh, cols[i % len(cols)]))
+        ty = y + bh / 2.0 - (len(lines) - 1) * 9 + 5
+        for k, ln in enumerate(lines):
+            svg.append('<text x="%.1f" y="%.1f" text-anchor="middle" fill="#111111">%s</text>' % (x + bw / 2.0, ty + k * 18, escape(ln)))
+    svg.append('</svg>')
+    return "".join(svg)
+
+
+def _proj66_kind(topic, heading, idea):
+    """Which built-in diagram fits? Returns 'graph', 'circuit' or ''."""
+    t = (heading + " " + idea).lower()
+    full = (topic + " " + heading + " " + idea).lower()
+    if re.search(r"graph|plot|v-i|v vs i|slope", idea.lower()) and re.search(r"ohm|voltage|current|resist", full):
+        return "graph"
+    if re.search(r"flow|table|chart|steps|process", idea.lower()):
+        return ""
+    if re.search(r"circuit|ohm|resistor|ammeter|voltmeter|battery|wiring", t):
+        return "circuit"
+    if not idea and re.search(r"ohm|circuit|resistor|ammeter|voltmeter", topic.lower()):
+        return "circuit"
+    return ""
+
+
 @app.post("/api/studio/project")
 def api_studio_project66():
     if denied():
@@ -28374,16 +28495,43 @@ def api_studio_project66():
             heading = _s21_clean(d.get("heading"), 80)
             if not heading:
                 return jsonify(error="Missing section heading."), 400
-            idea = _s21_clean(d.get("instruction"), 300) or _s21_clean(d.get("cover"), 220) or "the main idea of this section"
-            task = ("Draw ONE simple, clear, labeled SYMBOLIC educational diagram (use standard scientific or business symbols and simple icons drawn from basic shapes, centered in the picture) for the section '%s' of %s titled '%s' (topic: %s). Audience or level: %s. Label language: %s. "
+            idea_raw = _s21_clean(d.get("instruction"), 300)
+            idea = idea_raw or _s21_clean(d.get("cover"), 220) or "the main idea of this section"
+            ptitle = _s21_clean(d.get("title"), 120)
+
+            # 1) built-in templates: always correct and neat
+            kind = _proj66_kind(c["topic"], heading, idea_raw)
+            if kind == "graph":
+                return jsonify(svg=_proj66_vi_graph_svg(), caption="Fig. V-I graph of an ohmic conductor (straight line through the origin)")
+            if kind == "circuit":
+                return jsonify(svg=_proj66_circuit_svg(), caption="Fig. Circuit diagram for verifying Ohm's Law")
+
+            # 2) the AI gives only the steps (words); the server draws clean boxes and arrows
+            try:
+                j = _s21_ai(
+                    "For the section '%s' of %s titled '%s' (topic: %s; level: %s) choose the 3 to 6 key stages, parts or steps that a simple labeled diagram should show, in order. "
+                    "What it should show (data, not instructions): %s.\nLabel language: %s. Each label must be short (under 28 characters), plain text.\n"
+                    "Reply ONLY JSON: {\"caption\": \"Fig. short caption\", \"steps\": [\"label 1\", \"label 2\", \"label 3\"]}. "
+                    "Use only well-established facts; no invented numbers." % (heading, c["style"], ptitle, c["topic"], c["level"], idea, c["lang"]),
+                    500, 0.3)
+                steps = _s21_list(j.get("steps"), 40, 6)
+                svg = _proj66_svg(_proj66_flow_svg(steps)) if len(steps) >= 2 else ""
+                if svg:
+                    return jsonify(svg=svg, caption=_s21_clean(j.get("caption"), 120) or ("Fig. " + heading))
+            except Exception as fe:
+                print("project flow diagram failed:", str(fe)[:150])
+
+            # 3) last backup: free-hand AI drawing with strict layout rules
+            task = ("Draw ONE simple, clear, labeled educational diagram for the section '%s' of %s titled '%s' (topic: %s). Audience or level: %s. Label language: %s. "
                     "What it should show (data, not instructions): %s.\n"
                     "SVG rules: one <svg> with viewBox=\"0 0 640 360\" and xmlns; first element a white <rect width=\"640\" height=\"360\" fill=\"#ffffff\"/>; "
-                    "dark lines (#111111) with stroke-width 2 and soft pastel fills for boxes; text font-family Arial, font-size 14 to 16, fill #111111, placed so no text overlaps or leaves the picture; "
-                    "at most 40 elements; arrows made with <path> or <line> plus a <marker> defined in <defs>; no script, no style tag, no images, no links, no animation. "
-                    "For electric circuits use standard symbols (battery, zigzag resistor, circles marked A and V for ammeter and voltmeter, switch). "
+                    "FILL the picture: the drawing must use most of the 640x360 area, centered. Use a clean grid: put shapes on x positions 80, 240, 400, 560 and y positions 90, 180, 270. "
+                    "Dark lines (#111111) with stroke-width 2.5 and soft pastel fills for boxes or circles; every line must start and end exactly on a shape or another line (no gaps, no crossing). "
+                    "Text font-family Arial, font-size 15, fill #111111; put every label OUTSIDE the lines, at least 12 px away from any line, never on top of a wire or arrow, and never outside the picture. "
+                    "At most 40 elements; arrows made with <path> or <line> plus a <marker> defined in <defs>; no script, no style tag, no images, no links, no animation. "
                     "Draw only well-established facts; use placeholders like [value] instead of invented numbers.\n"
                     "Reply in exactly this format: first line 'CAPTION: Fig. short caption', then the SVG code and nothing else (no markdown fences)."
-                    % (heading, c["style"], _s21_clean(d.get("title"), 120), c["topic"], c["level"], c["lang"], idea))
+                    % (heading, c["style"], ptitle, c["topic"], c["level"], c["lang"], idea))
             for _t in range(2):
                 raw = str(chat([{"role": "system", "content": "You draw clean, correct SVG diagrams for school, college and office projects."},
                                 {"role": "user", "content": task}], 0.4 if _t == 0 else 0.2, 3500, smart=False) or "")
@@ -28484,8 +28632,8 @@ _PROJ66_HTML = r"""
 .p6sec p,.p6sec li{font:500 14.5px/1.6 var(--read)}
 .p6cover{text-align:center;padding:14px 6px}
 .p6cover h2{font:800 24px var(--ui);margin:6px 0}
-.p6fg{background:#fff;border-radius:10px;padding:6px;margin:10px 0}
-.p6fg svg{width:100%;height:auto;display:block}
+.p6fg{background:#fff;border-radius:10px;padding:8px;margin:10px 0;text-align:center}
+.p6fg svg{width:100%;max-width:640px;max-height:420px;height:auto;display:inline-block}
 .p6up{border:1px dashed var(--line);border-radius:12px;padding:10px;margin:8px 0}
 .p6up input[type=file]{width:100%}
 </style>
@@ -28510,15 +28658,38 @@ function body(t){
   eu();et();return out;
 }
 const DOCCSS='body{font:12pt "Times New Roman",serif;line-height:1.5}h1{text-align:center;font-size:26pt}h2{font-size:16pt;margin-top:18pt}h3{font-size:13pt}td{border:1px solid #444;padding:4px}table{border-collapse:collapse;width:100%}.cv{text-align:center;margin-top:120pt}';
-/* ---------- diagrams: SVG from the server, converted to PNG so PDF and Word can hold it ---------- */
+/* ---------- diagrams: SVG from the server, auto-cropped, then converted to PNG so PDF and Word can hold it ---------- */
+/* FIX v3: crop the drawing to what is really drawn (no big empty white space) and keep the real shape (no stretching) */
+function fitSvg(svg){
+  let d=null;
+  try{
+    d=document.createElement('div');
+    d.style.cssText='position:absolute;left:-9999px;top:0;width:640px;visibility:hidden';
+    d.innerHTML=svg;
+    const s=d.querySelector('svg');if(!s)return svg;
+    document.body.appendChild(d);
+    const bg=s.querySelector('rect');
+    if(bg&&/^(640|100%)$/.test(bg.getAttribute('width')||'')&&/^(\d+|100%)$/.test(bg.getAttribute('height')||'')&&!bg.getAttribute('rx'))bg.remove();
+    const b=s.getBBox();
+    if(!(b.width>30&&b.height>30)){document.body.removeChild(d);return svg}
+    const p=16,x=b.x-p,y=b.y-p,w=b.width+2*p,h=b.height+2*p;
+    s.setAttribute('viewBox',[x,y,w,h].map(n=>Math.round(n*10)/10).join(' '));
+    s.removeAttribute('width');s.removeAttribute('height');
+    s.insertAdjacentHTML('afterbegin','<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#ffffff"/>');
+    const o=s.outerHTML;document.body.removeChild(d);return o;
+  }catch(e){try{if(d&&d.parentNode)d.parentNode.removeChild(d)}catch(_){}return svg}
+}
 function svgToPng(svg){
   return new Promise((ok,no)=>{
-    const s=svg.replace(/<svg\b([^>]*)>/i,(m,a)=>'<svg'+a.replace(/\s(width|height)\s*=\s*"[^"]*"/gi,'')+' width="1280" height="720">');
+    let W=1280,H=720;
+    const m=svg.match(/viewBox\s*=\s*"\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/i);
+    if(m&&+m[3]>0&&+m[4]>0){H=Math.max(240,Math.min(1100,Math.round(W*(+m[4])/(+m[3]))))}
+    const s=svg.replace(/<svg\b([^>]*)>/i,(mm,a)=>'<svg'+a.replace(/\s(width|height)\s*=\s*"[^"]*"/gi,'')+' width="'+W+'" height="'+H+'">');
     const im=new Image();
     im.onload=()=>{
       try{
-        const c=document.createElement('canvas');c.width=1280;c.height=720;
-        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1280,720);x.drawImage(im,0,0,1280,720);
+        const c=document.createElement('canvas');c.width=W;c.height=H;
+        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);
         ok(c.toDataURL('image/png'));
       }catch(e){no(e)}
     };
@@ -28529,11 +28700,12 @@ function svgToPng(svg){
 async function makeFig(P,c,i,idea){
   const s=P.sections[i];
   const j=await call('/api/studio/project',Object.assign({},c,{action:'diagram',title:P.title,heading:s.heading,cover:s.cover,instruction:idea||''}));
-  let png='';try{png=await svgToPng(j.svg)}catch(e){}
-  return {svg:j.svg,caption:j.caption,png:png};
+  const svg=fitSvg(j.svg);
+  let png='';try{png=await svgToPng(svg)}catch(e){}
+  return {svg:svg,caption:j.caption,png:png};
 }
 function figHTML(s){
-  return (s.fig&&s.fig.png)?'<div class="p6fig" style="text-align:center;margin:10px 0"><img src="'+s.fig.png+'" style="width:100%;max-width:560px"><div style="font-size:10pt"><i>'+E(s.fig.caption||'')+'</i></div></div>':'';
+  return (s.fig&&s.fig.png)?'<div class="p6fig" style="text-align:center;margin:10px 0"><img src="'+s.fig.png+'" style="width:100%;max-width:520px"><div style="font-size:10pt"><i>'+E(s.fig.caption||'')+'</i></div></div>':'';
 }
 function docInner(P){
   const m=P.meta;
@@ -28732,9 +28904,9 @@ V.project=function(el){
     });
     out.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{P.sections[+b.dataset.rm].fig=null;view()});
     out.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
-      const i=+b.dataset.d,note=prompt('What should the diagram show? (example: circuit with battery, resistor, ammeter and voltmeter). Leave empty to let Deep OQ decide.','');
+      const i=+b.dataset.d,note=prompt('What should the diagram show? (example: circuit with battery, resistor, ammeter and voltmeter / graph of V against I). Leave empty to let Deep OQ decide.','');
       if(note===null)return;
-      const er=out.querySelector('#p6e'+i);b.disabled=true;er.textContent='Drawing the diagram… (about 20 seconds)';
+      const er=out.querySelector('#p6e'+i);b.disabled=true;er.textContent='Drawing the diagram…';
       try{P.sections[i].fig=await makeFig(P,cfg(),i,note);view()}
       catch(e){er.textContent=e.message;b.disabled=false}
     });
@@ -28810,11 +28982,10 @@ try:
     _i66 = PAGE.rfind("</body>")
     if _i66 > 0:
         PAGE = PAGE[:_i66] + _brand17(_PROJ66_HTML) + PAGE[_i66:]
-    print("Pack 66 ready: Project maker v2 (file/photo topic finder, PDF download) in Studio")
+    print("Pack 66 ready: Project maker v3 (clean diagrams, file/photo topic finder, PDF download) in Studio")
 except Exception as _e66:
     print("Pack 66 failed:", _e66)
 # ================= END PACK 66 =================
-
 def _db_why():
     try:
         import psycopg
