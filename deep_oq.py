@@ -5325,7 +5325,7 @@ async function api(url,body){
   return r;
 }
 
-const ACTS='<div class="acts"><button type="button" class="mini" data-copy="msg">Copy</button> <button type="button" class="mini" data-speak>Listen</button> <button type="button" class="mini" data-regen>Regenerate</button> <button type="button" class="mini" data-share>Share</button> <button type="button" class="mini" data-follow="Explain that again in much simpler words, with one easy example.">Simpler</button> <button type="button" class="mini" data-follow="Give me that answer again in 3 short bullet points.">Shorter</button></div>';
+const ACTS='<div class="acts"><button type="button" class="mini" data-copy="msg">Copy</button></div>';
 function paint(bot,text){
   bot.classList.remove('thinking');bot.raw=text;
   const near=scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<140;
@@ -18055,7 +18055,7 @@ function decorate(){
     const a=t.querySelector('.acts');
     if(!a||a.dataset.oq||!t.raw||t.classList.contains('err'))return;
     a.dataset.oq='1';
-    a.insertAdjacentHTML('beforeend',' <button type="button" class="mini" data-oqshare>Share</button> <button type="button" class="mini" data-oqverify>Verify</button>');
+    /* Share and Verify buttons removed: only Copy and the thumbs stay */
   });
 }
 new MutationObserver(ms=>{
