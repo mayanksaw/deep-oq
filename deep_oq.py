@@ -28757,35 +28757,48 @@ V.project=function(el){
        meta:{name:v('p6nm'),school:v('p6sc'),to:v('p6to'),date:new Date().toLocaleDateString()},
        sections:pl.sections.map(s=>({heading:s.heading,cover:s.cover,text:''}))};
     const heads=P.sections.map(s=>s.heading);
-    for(let i=0;i<P.sections.length;i++){
+    const total=P.sections.length;
+    let done=0,limitMsg='';
+    const steps=total+2;
+    const prog=t=>{const pc=Math.min(99,Math.round(done/steps*100));out.innerHTML='<div class="stucard"><div class="stubig">'+pc+'%</div><div class="stubar"><i style="width:'+pc+'%"></i></div><div class="oqmuted">'+E(t)+'</div><div><b>'+E(P.title)+'</b></div></div>'};
+    prog('Writing the sections (3 at a time)…');
+    /* SPEED: sections are written 3 at a time instead of one by one */
+    const secJob=async i=>{
       const s=P.sections[i];
-      out.innerHTML='<div class="stucard"><div class="stubig">'+Math.round(i/P.sections.length*100)+'%</div><div class="stubar"><i style="width:'+(i/P.sections.length*100)+'%"></i></div>'
-        +'<div class="oqmuted">Writing section '+(i+1)+' of '+P.sections.length+': '+E(s.heading)+'</div><div><b>'+E(P.title)+'</b></div></div>';
       let ok=false,msg='';
-      for(let t=0;t<2&&!ok;t++){
-        try{const j=await call('/api/studio/project',Object.assign(c,{action:'section',title:P.title,heading:s.heading,cover:s.cover,headings:heads}));s.text=j.text;ok=true}
-        catch(e){msg=e.message;if(/limit/i.test(msg))break}
+      for(let t=0;t<2&&!ok&&!limitMsg;t++){
+        try{const j=await call('/api/studio/project',Object.assign({},c,{action:'section',title:P.title,heading:s.heading,cover:s.cover,headings:heads}));s.text=j.text;ok=true}
+        catch(e){msg=e.message;if(/limit/i.test(msg)){limitMsg=msg;break}}
       }
-      if(!ok){
-        if(/limit/i.test(msg)){if(i===0)throw new Error(msg);P.sections=P.sections.slice(0,i);break}
-        s.text='(This section could not be written. Press Rewrite this section to try again.)';
-      }
+      if(!ok&&!limitMsg)s.text='(This section could not be written. Press Rewrite this section to try again.)';
+      done++;prog('Written '+Math.min(done,total)+' of '+total+' sections…');
+    };
+    let nx=0;
+    const worker=async()=>{while(nx<total&&!limitMsg){await secJob(nx++)}};
+    await Promise.all([worker(),worker(),worker()]);
+    if(limitMsg){
+      const good=P.sections.filter(x=>x.text);
+      if(!good.length)throw new Error(limitMsg);
+      P.sections=good;
     }
+    /* diagrams and extras are made at the same time, not after each other */
+    prog('Drawing diagrams and adding viva, slides and sources…');
+    const jobs=[];
     if(el.querySelector('#p6d').checked&&pl.diagrams&&pl.diagrams.length){
-      for(let k=0;k<pl.diagrams.length;k++){
-        const g=pl.diagrams[k];
-        if(!P.sections[g.i])continue;
-        out.innerHTML='<div class="stucard"><div class="stubar"><i style="width:88%"></i></div><div class="oqmuted">Drawing diagram '+(k+1)+' of '+pl.diagrams.length+': '+E(P.sections[g.i].heading)+'</div></div>';
-        try{P.sections[g.i].fig=await makeFig(P,c,g.i,g.idea)}catch(e){/* skip: you can press Add diagram later */}
-      }
+      pl.diagrams.forEach(g=>{
+        if(!P.sections[g.i]||!P.sections[g.i].text)return;
+        jobs.push((async()=>{try{P.sections[g.i].fig=await makeFig(P,c,g.i,g.idea)}catch(e){/* press Add diagram later */}done=Math.min(steps-1,done+0.4);prog('Drawing diagrams…')})());
+      });
     }
     if(el.querySelector('#p6a').checked||el.querySelector('#p6b').checked||el.querySelector('#p6c').checked){
-      out.innerHTML='<div class="stucard"><div class="stubar"><i style="width:92%"></i></div><div class="oqmuted">Adding viva questions, slides and sources guide…</div></div>';
-      try{
-        const x=await call('/api/studio/project',Object.assign(c,{action:'extras',title:P.title}));
-        P.extras={viva:el.querySelector('#p6a').checked?x.viva:[],slides:el.querySelector('#p6b').checked?x.slides:[],sources:el.querySelector('#p6c').checked?x.sources:[]};
-      }catch(e){P.extras=null}
+      jobs.push((async()=>{
+        try{
+          const x=await call('/api/studio/project',Object.assign({},c,{action:'extras',title:P.title}));
+          P.extras={viva:el.querySelector('#p6a').checked?x.viva:[],slides:el.querySelector('#p6b').checked?x.slides:[],sources:el.querySelector('#p6c').checked?x.sources:[]};
+        }catch(e){P.extras=null}
+      })());
     }
+    await Promise.all(jobs);
     view();
   });
 };
