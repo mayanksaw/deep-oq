@@ -28217,6 +28217,7 @@ print("Pack 65 ready: injection marking, honesty notice, format and numbered-que
 # What's new in v2:
 #   - Upload a file (PDF, TXT, MD, CSV) or a photo/image and Deep OQ reads it and fills in the topic for you
 #   - "Download text" removed; "Download PDF" added (the project is converted to a real PDF file)
+#   - FIX: PDF no longer cuts text on the left side; added "Print / Save as PDF" button as a backup
 # Works in 3 steps so long projects fit the free-model limits:
 #   1) plan   : title + section list      2) section : writes one section at a time      3) extras : viva, slides, sources guide
 # Extra action: "topic" reads uploaded text (or an image) and suggests the topic.
@@ -28565,21 +28566,26 @@ function loadLib(key,src,ready){
 /* ---------- PDF download (text of the project converted to a real PDF) ---------- */
 function printFallback(P){
   const w=window.open('','_blank');
-  if(!w)throw new Error('Allow pop-ups, then press Download PDF again.');
+  if(!w)throw new Error('Allow pop-ups, then press the button again.');
   w.document.write(docHTML(P));w.document.close();
   setTimeout(()=>{try{w.focus();w.print()}catch(e){}},500);
 }
 async function savePDF(P,fn){
   try{
     await loadLib('h2p','https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',()=>!!window.html2pdf);
-    /* The element must NOT be absolutely positioned or hidden: html2pdf copies it and a zero-height copy gives a blank PDF.
-       A plain, detached, normal-flow block with a fixed width works. */
+    window.scrollTo(0,0); /* html2canvas crops if the page is scrolled */
     const d=document.createElement('div');
-    d.style.cssText='width:680px;background:#fff;color:#000;font:12pt "Times New Roman",serif;line-height:1.5';
-    d.innerHTML='<style>'+DOCCSS.replace('body{','.p6pdf{')+'.p6pdf *{color:#000}.p6pdf li,.p6pdf p{font:12pt "Times New Roman",serif}.p6pdf .cv{margin-top:80pt}</style><div class="p6pdf" style="background:#fff;color:#000">'+docInner(P)+'</div>';
-    await window.html2pdf().set({margin:[14,14,14,14],filename:fn+'.pdf',image:{type:'jpeg',quality:0.95},
-      html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0,windowWidth:720},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-      pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3','.p6fig']}}).from(d).save();
+    /* FIX for cut text: no fixed width; html2pdf sizes the copy to the A4 text area. */
+    d.style.cssText='margin:0;padding:0;background:#fff;color:#000;text-align:left;box-sizing:border-box;font:12pt "Times New Roman",serif;line-height:1.5';
+    d.innerHTML='<style>'+DOCCSS.replace('body{','.p6pdf{')+'.p6pdf *{color:#000;box-sizing:border-box}.p6pdf li,.p6pdf p{font:12pt "Times New Roman",serif}.p6pdf .cv{margin-top:80pt}.p6pdf img{max-width:100%}</style><div class="p6pdf" style="background:#fff;color:#000">'+docInner(P)+'</div>';
+    await window.html2pdf().set({
+      margin:[14,14,14,14],
+      filename:fn+'.pdf',
+      image:{type:'jpeg',quality:0.95},
+      html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',x:0,y:0,scrollX:0,scrollY:0,windowWidth:1100},
+      jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+      pagebreak:{mode:['css','legacy'],avoid:['tr','h2','h3','.p6fig']}
+    }).from(d).save();
   }catch(e){
     printFallback(P); /* last resort: open the print window, choose "Save as PDF" */
   }
@@ -28683,7 +28689,7 @@ V.project=function(el){
     const ex=P.extras;
     out.innerHTML='<div class="stucard"><div class="p6cover"><div class="oqmuted">'+E(P.label)+'</div><h2>'+E(P.title)+'</h2>'+(P.subtitle?'<div>'+E(P.subtitle)+'</div>':'')
      +'<div class="oqmuted" style="margin-top:8px">'+[P.meta.name,P.meta.school,P.meta.to?'Submitted to '+P.meta.to:'',P.meta.date].filter(Boolean).map(E).join(' · ')+'</div></div>'
-     +'<div class="ivrow"><button type="button" class="oqbtn pri" data-x="pdf">Download PDF</button><button type="button" class="oqbtn" data-x="doc">Download Word (.doc)</button><button type="button" class="oqbtn" data-x="cp">Copy all</button><button type="button" class="oqbtn" data-x="new">New project</button></div>'
+     +'<div class="ivrow"><button type="button" class="oqbtn pri" data-x="pdf">Download PDF</button><button type="button" class="oqbtn" data-x="print">Print / Save as PDF</button><button type="button" class="oqbtn" data-x="doc">Download Word (.doc)</button><button type="button" class="oqbtn" data-x="cp">Copy all</button><button type="button" class="oqbtn" data-x="new">New project</button></div>'
      +(P.tip?'<div class="oqmuted" style="margin-top:8px">💡 '+E(P.tip)+'</div>':'')+'</div>'
      +'<div class="stucard"><h4>Index</h4><ol>'+P.sections.map(s=>'<li>'+E(s.heading)+'</li>').join('')+(ex&&ex.sources&&ex.sources.length?'<li>Bibliography</li>':'')+'</ol></div>'
      +P.sections.map((s,i)=>'<div class="stucard p6sec" style="border-top:0"><h4>'+(i+1)+'. '+E(s.heading)+'</h4>'+body(s.text)
@@ -28702,6 +28708,7 @@ V.project=function(el){
         try{await savePDF(P,fn)}catch(e){alert(e.message||'Could not make the PDF.')}
         b.disabled=false;b.textContent=old;
       }
+      else if(k==='print'){try{printFallback(P)}catch(e){alert(e.message||'Could not open the print window.')}}
       else if(k==='doc')save(fn+'.doc','application/msword',docHTML(P));
       else if(k==='cp'){try{navigator.clipboard.writeText(plainText(P));b.textContent='Copied'}catch(e){b.textContent='Select and copy manually'}}
       else V.project(el);
