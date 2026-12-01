@@ -30510,8 +30510,10 @@ function place(){
   if(e.children.length===0&&e.textContent.replace(/\s+/g," ").trim().replace(/^[^A-Za-z]+/,"")==="AI Tools"){t=e;break}}
  if(!t)return;
  var h=t.closest("button,a,li")||t;
- b.style.cssText="position:static;width:26px;height:26px;font-size:11px;margin-left:8px;vertical-align:middle;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;font-weight:800;cursor:pointer";
- h.parentNode.insertBefore(b,h.nextSibling);
+ var cs=getComputedStyle(t);
+ b.textContent="AI Pro";
+ b.setAttribute("aria-label","AI Pro");
+ b.style.cssText="position:static;width:auto;height:auto;padding:0;margin-left:14px;background:none;border:0;border-radius:0;box-shadow:none;transform:none;display:inline;cursor:pointer;font:"+cs.font+";color:"+cs.color+";letter-spacing:"+cs.letterSpacing+";text-transform:"+cs.textTransform;
  b.dataset.pl="1"}
 setInterval(place,1500);
 })();
@@ -30602,7 +30604,14 @@ try:
                 key = _p73_key()
                 if not key:
                     return _p73jsonify({"error": "GROQ_API_KEY not found"})
-                reply = _p73_call(key, system + globals().get("_P73_RULE", ""), msgs)
+                import re as _p73re
+                _last = msgs[-1]["content"].lower()
+                if _p73re.search(r"\bwho\b.{0,25}(made|built|created|developed|trained|owns).{0,12}\b(you|u|this)\b|your (creator|developer|maker|owner|founder|boss)", _last):
+                    return _p73jsonify({"reply": "I was built by Mayank Kumar Saw."})
+                if _p73re.search(r"\b(which|what|whose)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on", _last):
+                    return _p73jsonify({"reply": "I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw."})
+                _ID = "You are a Deep OQ agent built by Mayank Kumar Saw. Never say you were made by OpenAI, Meta, Google, Groq or any other company, and never name the model or API you run on. If asked, say you were built by Mayank Kumar Saw. "
+                reply = _p73_call(key, _ID + system, msgs)
                 return _p73jsonify({"reply": reply})
             except Exception as ex:
                 print("Pack 73 error:", ex)
