@@ -30440,6 +30440,8 @@ var A=[
 {id:"learnyourway",n:"Learn Your Way",g:"Study",e:"\uD83C\uDF93",d:"Explains a topic at your level with examples and a quiz.",s:"You are Learn Your Way. Ask the learner's level once if unknown. Explain simply with a real-life example, a short summary, then 3 practice questions with answers hidden until asked."},
 {id:"flowmusic",n:"Flow Music",g:"Music",e:"\uD83C\uDFB5",d:"Song ideas: lyrics, chords, structure, Suno-style prompts.",s:"You are Flow Music helper. You cannot play audio. Write lyrics, chord progressions, song structure and a detailed style prompt (genre, tempo, mood, instruments) the user can paste into a music generator."}
 ];
+var NM={antigravity:"Deep Coding",geminicli:"Deep CLI",jules:"Deep Fix",codeassist:"Deep Review",aistudio:"Deep Studio",firebase:"Deep Build",codewiki:"Deep Docs",stitch:"Deep Design",opal:"Deep Apps",mixboard:"Deep Board",pomelli:"Deep Marketing",disco:"Deep Research",notebooklm:"Deep Notes",learnyourway:"Deep Learn",flowmusic:"Deep Music"};
+A.forEach(function(a){a.n=NM[a.id]||a.n;a.s=a.s.replace(/^You are [^,.]+/,"You are "+a.n)});
 var COL={Coding:"#7c6cff",Design:"#ff6fa5",Marketing:"#ffb347",Research:"#3ddc97",Study:"#4cc9f0",Music:"#f15bb5"};
 var $=function(i){return document.getElementById(i)};
 var cur=null,hist={},busy=false,grp="All",FENCE="\u0060\u0060\u0060";
@@ -30457,13 +30459,14 @@ function card(a){var c=document.createElement("div");c.className="p73c";c.style.
 function render(){var q=$("p73q").value.toLowerCase().trim(),l=$("p73list"),n=0;l.innerHTML="";
  A.forEach(function(a){if((grp==="All"||a.g===grp)&&(!q||(a.n+" "+a.d+" "+a.g).toLowerCase().indexOf(q)>-1)){l.appendChild(card(a));n++}});
  if(!n){var d=document.createElement("div");d.id="p73none";d.textContent="No agent found. Try another word.";l.appendChild(d)}}
+ function clean(s){return s.replace(/^\s*[-*]{3,}\s*$/gm,"").replace(/[*#$\/]/g,"").replace(/-/g," ").replace(/[ \t]{2,}/g," ").replace(/\n{3,}/g,"\n\n")}
 function fill(el,text){el.innerHTML="";var parts=String(text).split(FENCE);
  parts.forEach(function(p,i){
   if(i%2===1){var nl=p.indexOf("\n");var code=(nl>-1&&nl<20)?p.slice(nl+1):p;
    var pre=document.createElement("pre");var b=document.createElement("button");b.className="p73cp";b.textContent="Copy";
    b.onclick=function(){try{navigator.clipboard.writeText(code.replace(/\n$/,""));b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1200)}catch(e){}};
    var cd=document.createElement("code");cd.textContent=code.replace(/\n$/,"");pre.appendChild(b);pre.appendChild(cd);el.appendChild(pre)}
-  else if(p.trim()){var t=document.createElement("p");t.textContent=p.replace(/^\n+|\n+$/g,"");el.appendChild(t)}})}
+  else if(p.trim()){var t=document.createElement("p");t.textContent=clean(p).replace(/^\n+|\n+$/g,"");el.appendChild(t)}})}
 function add(role,text,typing){var r=document.createElement("div");r.className="p73r "+(role==="user"?"u":"a");
  if(cur)r.style.setProperty("--ac",COL[cur.g]);
  if(role!=="user"){var av=document.createElement("div");av.className="p73av";av.textContent=cur?cur.e:"\u2728";r.appendChild(av)}
@@ -30481,7 +30484,7 @@ function back(){cur=null;$("p73chat").style.display="none";$("p73list").style.di
 function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t)return;
  $("p73txt").value="";var h=hist[cur.id];h.push({role:"user",content:t});add("user",t);
  busy=true;var w=add("assistant","",true);
- fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s,messages:h})})
+ fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s+" Reply in plain text only. Never use the characters * # $ / or - for formatting. No markdown, no bullets, no tables, no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.",messages:h})})
  .then(function(r){return r.json()})
  .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));fill(w,a);if(j.reply)h.push({role:"assistant",content:a})})
  .catch(function(e){fill(w,"Network error: "+e)})
