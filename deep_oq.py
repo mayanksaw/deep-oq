@@ -30482,7 +30482,7 @@ try:
                 rq = _p73ur.Request(
                     "https://api.groq.com/openai/v1/chat/completions",
                     data=body,
-                    headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+                    headers={"Content-Type": "application/json", "Authorization": "Bearer " + key, "User-Agent": "Mozilla/5.0 (DeepOQ)", "Accept": "application/json"},
                 )
                 with _p73ur.urlopen(rq, timeout=60) as rs:
                     out = _p73json.loads(rs.read().decode("utf-8"))
