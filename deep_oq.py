@@ -30535,6 +30535,24 @@ $("p73clr").onclick=function(){if(cur){hist[cur.id]=[];open(cur)}};
 $("p73q").oninput=render;
 $("p73box").onclick=function(e){if(e.target===this){this.classList.remove("on")}};
 chips();render();
+function place(){
+ if($("p73pro"))return true;
+ var all=document.querySelectorAll("button,a,div,span,li"),c=[];
+ for(var i=0;i<all.length;i++){var e=all[i];if($("p73box").contains(e)||e.id==="p73btn")continue;if((e.textContent||"").trim()==="AI Tools")c.push(e)}
+ if(!c.length)return false;
+ var t=c[0];
+ for(var j=0;j<c.length;j++){if(/^(BUTTON|A)$/.test(c[j].tagName)){t=c[j];break}}
+ var b=document.createElement(t.tagName);
+ b.id="p73pro";
+ b.className=t.className.replace(/\b(on|active|sel|selected)\b/g,"");
+ b.style.cssText=t.style.cssText;
+ b.textContent="AI Pro";
+ b.style.cursor="pointer";
+ b.onclick=function(e){e.stopPropagation();e.preventDefault();$("p73box").classList.add("on")};
+ t.parentNode.insertBefore(b,t.nextSibling);
+ $("p73btn").style.display="none";
+ return true}
+setInterval(place,1000);place();
 })();
 </script>
 """
