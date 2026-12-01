@@ -29809,7 +29809,7 @@ except Exception as _e67:
 # Problem: on a phone the first column became so narrow that the page cut numbers in the middle (13 became 1 and 3).
 # Fix: words and numbers are never cut inside a cell, the first column never wraps, every cell has the same padding and is
 #      lined up at the top-left, and a wide table scrolls sideways inside the message instead of squeezing.
-_TBL69_CSS = """
+_TBL68_CSS = """
 <style id="oqtbl69">
 table:not(.stutbl){display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-collapse:collapse;margin:10px 0}
 table:not(.stutbl) th,table:not(.stutbl) td{word-break:normal !important;overflow-wrap:normal !important;hyphens:none !important;white-space:normal;text-align:left;vertical-align:middle;padding:9px 14px;min-width:3ch;line-height:1.5}
@@ -29825,7 +29825,7 @@ try:
     if _t68 >= 0 and 'id="oqtbl68"' not in PAGE:
         PAGE = PAGE[:_t68] + _TBL68_CSS + PAGE[_t68:]
     print("Pack 68 ready: table align fix")
-except Exception as _e69:
+except Exception as _e68:
     print("Pack 68 failed:", _e68)
 # ================= END PACK 68 =================
 def _db_why():
