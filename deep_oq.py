@@ -30501,6 +30501,19 @@ $("p73q").oninput=render;
 $("p73send").onclick=send;
 $("p73txt").onkeydown=function(e){if(e.key==="Enter")send()};
 $("p73box").onclick=function(e){if(e.target===$("p73box"))$("p73box").className=""};
+function place(){
+ var b=$("p73btn");
+ if(b.isConnected&&b.dataset.pl==="1")return;
+ var t=null,all=document.body.getElementsByTagName("*");
+ for(var i=0;i<all.length;i++){var e=all[i];
+  if($("p73box").contains(e)||e===b)continue;
+  if(e.children.length===0&&e.textContent.replace(/\s+/g," ").trim().replace(/^[^A-Za-z]+/,"")==="AI Tools"){t=e;break}}
+ if(!t)return;
+ var h=t.closest("button,a,li")||t;
+ b.style.cssText="position:static;width:26px;height:26px;font-size:11px;margin-left:8px;vertical-align:middle;box-shadow:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:0;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;font-weight:800;cursor:pointer";
+ h.parentNode.insertBefore(b,h.nextSibling);
+ b.dataset.pl="1"}
+setInterval(place,1500);
 })();
 </script>
 """
@@ -30589,7 +30602,7 @@ try:
                 key = _p73_key()
                 if not key:
                     return _p73jsonify({"error": "GROQ_API_KEY not found"})
-                reply = _p73_call(key, system + _P73_RULE, msgs)
+                reply = _p73_call(key, system + globals().get("_P73_RULE", ""), msgs)
                 return _p73jsonify({"reply": reply})
             except Exception as ex:
                 print("Pack 73 error:", ex)
