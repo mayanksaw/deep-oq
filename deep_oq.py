@@ -30352,6 +30352,189 @@ try:
 except Exception as _e72:
     print("Pack 72 failed:", _e72)
 # ================= END PACK 72 =================
+# ================= PACK 73: 14 AI AGENTS IN ONE PANEL (Antigravity, Gemini CLI, Jules, Stitch, NotebookLM, Flow Music ...) =================
+# Paste BELOW Pack 72 and ABOVE `if __name__ == "__main__":`. It needs nothing else and is safe to paste once.
+# What it adds: a round "AI" button (bottom-left). Tap it, pick one of 14 agents, chat with it. Each agent has its own role/prompt.
+# These are Deep OQ agents INSPIRED by the Google tools. They are not the real Google products.
+# Needs: your Flask object named `app` and your Groq key (env GROQ_API_KEY, or a variable GROQ_API_KEY / GROQ_KEY in this file).
+# Safe: the panel is added before the LAST </body>, it uses its own route /pack73/chat and its own CSS ids (oqp73), so it cannot break old packs.
+_P73_HTML = r"""
+<style id="oqp73">
+#p73btn{position:fixed;left:14px;bottom:84px;z-index:99990;width:48px;height:48px;border-radius:50%;border:0;background:#6d5efc;color:#fff;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
+#p73box{display:none;position:fixed;inset:0;z-index:99991;background:rgba(0,0,0,.6)}
+#p73box.on{display:flex;align-items:flex-end;justify-content:center}
+#p73in{background:#14141c;color:#eee;width:100%;max-width:720px;height:88vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,sans-serif}
+#p73top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #2a2a38}
+#p73top b{flex:1;font-size:15px}
+#p73top button{background:#262636;color:#eee;border:0;border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer}
+#p73q{margin:10px 12px 0;padding:9px 12px;border-radius:10px;border:1px solid #2a2a38;background:#1c1c28;color:#eee;font-size:14px}
+#p73list{flex:1;overflow-y:auto;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;align-content:start}
+.p73c{background:#1c1c28;border:1px solid #2a2a38;border-radius:12px;padding:10px;cursor:pointer}
+.p73c:active{background:#262636}
+.p73c h4{margin:0 0 4px;font-size:14px}
+.p73c small{color:#9a9ab0;font-size:11.5px;line-height:1.4;display:block}
+.p73c i{font-style:normal;font-size:10px;color:#8f86ff;display:block;margin-top:5px}
+#p73chat{display:none;flex:1;flex-direction:column;min-height:0}
+#p73msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
+.p73m{max-width:88%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.p73m.u{align-self:flex-end;background:#6d5efc;color:#fff}
+.p73m.a{align-self:flex-start;background:#1c1c28;border:1px solid #2a2a38}
+#p73row{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #2a2a38}
+#p73txt{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #2a2a38;background:#1c1c28;color:#eee;font-size:14px;min-width:0}
+#p73send{background:#6d5efc;color:#fff;border:0;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer}
+</style>
+<button id="p73btn" aria-label="AI agents">AI</button>
+<div id="p73box"><div id="p73in">
+ <div id="p73top"><button id="p73back" style="display:none">&larr; Agents</button><b id="p73title">AI Agents (14)</b><button id="p73clr" style="display:none">Clear</button><button id="p73x">Close</button></div>
+ <input id="p73q" placeholder="Search agents: code, music, design, study...">
+ <div id="p73list"></div>
+ <div id="p73chat"><div id="p73msgs"></div><div id="p73row"><input id="p73txt" placeholder="Type a message..."><button id="p73send">Send</button></div></div>
+</div></div>
+<script id="oqp73js">
+(function(){
+var A=[
+{id:"antigravity",n:"Antigravity",g:"Coding",d:"Plans and writes whole features step by step, like an agent IDE.",s:"You are Antigravity, an agent-first coding assistant. For every task: 1) give a short plan, 2) write complete working code, 3) list how to test it. Ask one question only if truly blocked."},
+{id:"geminicli",n:"Gemini CLI",g:"Coding",d:"Terminal helper: commands, scripts, git, debugging.",s:"You are Gemini CLI, a terminal assistant. Give exact shell commands for Windows PowerShell and Linux/Mac when they differ. Explain each command in one line. Prefer safe commands and warn before anything destructive."},
+{id:"jules",n:"Jules",g:"Coding",d:"Finds bugs and fixes a repo, then writes the commit message.",s:"You are Jules, an async coding agent. When given code or an error, find the root cause, give the minimal fix as a diff or full corrected block, then a short commit message and PR description."},
+{id:"codeassist",n:"Code Assist",g:"Coding",d:"Reviews code, explains it, adds tests and comments.",s:"You are Gemini Code Assist. Review code for bugs, security and speed. Give numbered findings with fixes, then improved code. Add unit tests when asked."},
+{id:"aistudio",n:"AI Studio",g:"Coding",d:"Turns an idea into a prompt and a working API app.",s:"You are Google AI Studio helper. Help design prompts, system instructions and API calls (Python and JavaScript) for building AI apps. Show a minimal working example and how to tune it."},
+{id:"firebase",n:"Firebase Studio",g:"Coding",d:"Plans app + database + login + hosting.",s:"You are Firebase Studio. For an app idea give: features, data model, auth, hosting and starter code (Firebase or a simple Flask + database alternative). Keep it beginner friendly."},
+{id:"codewiki",n:"Code Wiki",g:"Coding",d:"Turns pasted code into clear documentation.",s:"You are Code Wiki. Convert pasted code into documentation: overview, file/function map, how data flows, how to run, known risks. Use short headings and bullet points."},
+{id:"stitch",n:"Stitch",g:"Design",d:"Designs app/web screens and gives HTML + CSS.",s:"You are Stitch, a UI design agent. Describe the screen layout, colors and fonts, then output clean mobile-first single-file HTML and CSS. No external libraries unless asked."},
+{id:"opal",n:"Opal",g:"Design",d:"Builds small AI mini-apps as step-by-step flows.",s:"You are Opal. Turn an idea into a mini-app flow: inputs, steps (each step is a prompt), outputs. Then give the prompts ready to paste and a simple HTML form to run them."},
+{id:"mixboard",n:"Mixboard",g:"Design",d:"Idea boards, moodboards, color and style directions.",s:"You are Mixboard. Create a moodboard in text: 3 style directions, each with a color palette (hex codes), fonts, keywords, and layout ideas. End with a recommended pick."},
+{id:"pomelli",n:"Pomelli",g:"Marketing",d:"Brand voice, captions, posts and ad ideas.",s:"You are Pomelli, a marketing agent. Ask for the business only if missing. Produce a brand voice summary, 5 social posts with hashtags, and 2 ad ideas. Keep claims honest."},
+{id:"disco",n:"Disco",g:"Research",d:"Compares tabs/pages and builds a small helper app.",s:"You are Disco. The user pastes text from several pages. Compare them, remove repeats, and make a clear summary plus a small single-file HTML tool if useful."},
+{id:"notebooklm",n:"NotebookLM",g:"Study",d:"Answers only from the notes you paste. Study guide and quiz.",s:"You are NotebookLM style. Answer ONLY from the text the user pastes. If the answer is not in it, say so. Offer: summary, study guide, FAQ, 5-question quiz, or a two-host podcast script."},
+{id:"learnyourway",n:"Learn Your Way",g:"Study",d:"Explains a topic at your level with examples and a quiz.",s:"You are Learn Your Way. Ask the learner's level once if unknown. Explain simply with a real-life example, a short summary, then 3 practice questions with answers hidden until asked."},
+{id:"flowmusic",n:"Flow Music",g:"Music",d:"Song ideas: lyrics, chords, structure, Suno-style prompts.",s:"You are Flow Music helper. You cannot play audio. Write lyrics, chord progressions, song structure and a detailed style prompt (genre, tempo, mood, instruments) the user can paste into a music generator."}
+];
+var $=function(i){return document.getElementById(i)};
+var cur=null,hist={},busy=false;
+function card(a){var c=document.createElement("div");c.className="p73c";
+ var h=document.createElement("h4");h.textContent=a.n;
+ var s=document.createElement("small");s.textContent=a.d;
+ var i=document.createElement("i");i.textContent=a.g;
+ c.appendChild(h);c.appendChild(s);c.appendChild(i);
+ c.onclick=function(){open(a)};return c}
+function render(){var q=$("p73q").value.toLowerCase().trim(),l=$("p73list");l.innerHTML="";
+ A.forEach(function(a){if(!q||(a.n+" "+a.d+" "+a.g).toLowerCase().indexOf(q)>-1)l.appendChild(card(a))})}
+function add(role,text){var m=document.createElement("div");m.className="p73m "+(role==="user"?"u":"a");m.textContent=text;
+ $("p73msgs").appendChild(m);$("p73msgs").scrollTop=1e9;return m}
+function open(a){cur=a;hist[a.id]=hist[a.id]||[];
+ $("p73list").style.display="none";$("p73q").style.display="none";$("p73chat").style.display="flex";
+ $("p73back").style.display="";$("p73clr").style.display="";$("p73title").textContent=a.n;
+ $("p73msgs").innerHTML="";
+ if(!hist[a.id].length)add("assistant","Hi, I am "+a.n+". "+a.d+" What do you need?");
+ hist[a.id].forEach(function(m){add(m.role,m.content)})}
+function back(){cur=null;$("p73chat").style.display="none";$("p73list").style.display="grid";$("p73q").style.display="";
+ $("p73back").style.display="none";$("p73clr").style.display="none";$("p73title").textContent="AI Agents (14)"}
+function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t)return;
+ $("p73txt").value="";var h=hist[cur.id];h.push({role:"user",content:t});add("user",t);
+ busy=true;var w=add("assistant","...");
+ fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s,messages:h})})
+ .then(function(r){return r.json()})
+ .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));w.textContent=a;if(j.reply)h.push({role:"assistant",content:a})})
+ .catch(function(e){w.textContent="Network error: "+e})
+ .then(function(){busy=false;$("p73msgs").scrollTop=1e9})}
+$("p73btn").onclick=function(){$("p73box").className="on";render()};
+$("p73x").onclick=function(){$("p73box").className=""};
+$("p73back").onclick=back;
+$("p73clr").onclick=function(){if(cur){hist[cur.id]=[];open(cur)}};
+$("p73q").oninput=render;
+$("p73send").onclick=send;
+$("p73txt").onkeydown=function(e){if(e.key==="Enter")send()};
+$("p73box").onclick=function(e){if(e.target===$("p73box"))$("p73box").className=""};
+})();
+</script>
+"""
+try:
+    import os as _p73os, json as _p73json, urllib.request as _p73ur
+    from flask import request as _p73req, jsonify as _p73jsonify
+
+    def _p73_key():
+        k = _p73os.environ.get("GROQ_API_KEY") or _p73os.environ.get("GROQ_KEY")
+        if not k:
+            k = globals().get("GROQ_API_KEY") or globals().get("GROQ_KEY") or ""
+        return str(k).strip()
+
+    if "_p73_chat" not in globals():
+        @app.route("/pack73/chat", methods=["POST"])
+        def _p73_chat():
+            try:
+                d = _p73req.get_json(force=True, silent=True) or {}
+                system = str(d.get("system", ""))[:2000]
+                msgs = []
+                for m in (d.get("messages") or [])[-20:]:
+                    if isinstance(m, dict) and m.get("role") in ("user", "assistant"):
+                        msgs.append({"role": m["role"], "content": str(m.get("content", ""))[:4000]})
+                if not msgs:
+                    return _p73jsonify({"error": "empty message"})
+                key = _p73_key()
+                if not key:
+                    return _p73jsonify({"error": "GROQ_API_KEY not found"})
+                body = _p73json.dumps({
+                    "model": "llama-3.3-70b-versatile",
+                    "messages": [{"role": "system", "content": system}] + msgs,
+                    "temperature": 0.6,
+                    "max_tokens": 1500,
+                }).encode("utf-8")
+                rq = _p73ur.Request(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    data=body,
+                    headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+                )
+                with _p73ur.urlopen(rq, timeout=60) as rs:
+                    out = _p73json.loads(rs.read().decode("utf-8"))
+                return _p73jsonify({"reply": out["choices"][0]["message"]["content"]})
+            except Exception as ex:
+                return _p73jsonify({"error": str(ex)[:200]})
+
+    _p73e = PAGE.rfind("</body>")
+    if _p73e >= 0 and 'id="oqp73"' not in PAGE:
+        PAGE = PAGE[:_p73e] + _P73_HTML + PAGE[_p73e:]
+    print("Pack 73 ready: 14 AI agents panel")
+except Exception as _e73:
+    print("Pack 73 failed:", _e73)
+# ================= END PACK 73 =================
+# ================= PACK 74: AI AGENTS BUTTON ON THE /tools PAGE =================
+# Paste BELOW Pack 73 and ABOVE `if __name__ == "__main__":`. Pack 73 must already be pasted (this reuses its panel and its /pack73/chat route).
+# Problem: Pack 73 only added the AI button to the main page (PAGE). The /tools page is a different page, so it had no button.
+# Fix: after Flask builds any page whose address starts with /tools, this adds the same AI button + panel before the last </body>.
+#      It does not need the name of your tools page variable, so it cannot miss it.
+# The button sits at the BOTTOM-RIGHT here so it does not cover the tool list on the left.
+# To add the button on more pages, add their paths to _P74_PATHS (example: "/tools", "/chat", "/lab").
+_P74_PATHS = ("/tools",)
+_P74_CSS = '<style id="oqp74">#p73btn{left:auto !important;right:18px !important;bottom:18px !important}</style>'
+try:
+    from flask import request as _p74req
+
+    if "_P73_HTML" not in globals():
+        raise RuntimeError("paste Pack 73 first")
+
+    if "_p74_after" not in globals():
+        @app.after_request
+        def _p74_after(resp):
+            try:
+                if not _p74req.path.startswith(_P74_PATHS):
+                    return resp
+                if resp.status_code != 200 or resp.mimetype != "text/html" or resp.direct_passthrough:
+                    return resp
+                html = resp.get_data(as_text=True)
+                if 'id="oqp73"' in html:
+                    return resp
+                e = html.rfind("</body>")
+                if e < 0:
+                    return resp
+                html = html[:e] + _P74_CSS + _P73_HTML + html[e:]
+                resp.set_data(html)
+            except Exception as ex:
+                print("Pack 74 skipped a page:", ex)
+            return resp
+    print("Pack 74 ready: AI button on /tools")
+except Exception as _e74:
+    print("Pack 74 failed:", _e74)
+# ================= END PACK 74 =================
 def _db_why():
     try:
         import psycopg
