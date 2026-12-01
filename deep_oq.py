@@ -30582,7 +30582,7 @@ try:
                     except Exception:
                         pass
                     continue
-                if "404" in str(re_) or "400" in str(re_) or "decommission" in str(re_).lower():
+                if "404" in str(re_) or "400" in str(re_) or "429" in str(re_) or "decommission" in str(re_).lower():
                     continue
                 raise
         raise last or RuntimeError("no model worked")
