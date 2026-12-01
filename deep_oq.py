@@ -30449,7 +30449,7 @@ $("p73box").onclick=function(e){if(e.target===$("p73box"))$("p73box").className=
 </script>
 """
 try:
-    import os as _p73os, json as _p73json, urllib.request as _p73ur
+    import os as _p73os, json as _p73json, urllib.request as _p73ur, urllib.error as _p73ue
     from flask import request as _p73req, jsonify as _p73jsonify
 
     def _p73_key():
@@ -30457,6 +30457,66 @@ try:
         if not k:
             k = globals().get("GROQ_API_KEY") or globals().get("GROQ_KEY") or ""
         return str(k).strip()
+
+    _P73_MODELS = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+    _p73_good = []
+
+    def _p73_http(url, key, body=None):
+        rq = _p73ur.Request(
+            url,
+            data=(_p73json.dumps(body).encode("utf-8") if body is not None else None),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + key,
+                     "User-Agent": "Mozilla/5.0 (DeepOQ)", "Accept": "application/json"},
+        )
+        try:
+            with _p73ur.urlopen(rq, timeout=60) as rs:
+                return _p73json.loads(rs.read().decode("utf-8"))
+        except _p73ue.HTTPError as he:
+            try:
+                detail = he.read().decode("utf-8", "ignore")[:300]
+            except Exception:
+                detail = ""
+            raise RuntimeError("Groq " + str(he.code) + ": " + detail)
+
+    def _p73_call(key, system, msgs):
+        cands = list(_p73_good)
+        env_m = _p73os.environ.get("GROQ_MODEL") or globals().get("GROQ_MODEL") or globals().get("MODEL") or ""
+        for m in ([env_m] if isinstance(env_m, str) and env_m else []) + _P73_MODELS:
+            if m not in cands:
+                cands.append(m)
+        last = None
+        tried_list = False
+        i = 0
+        while i < len(cands):
+            m = cands[i]
+            i += 1
+            try:
+                out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key, {
+                    "model": m,
+                    "messages": [{"role": "system", "content": system}] + msgs,
+                    "temperature": 0.6,
+                    "max_tokens": 1500,
+                })
+                if m not in _p73_good:
+                    _p73_good.insert(0, m)
+                return out["choices"][0]["message"]["content"]
+            except RuntimeError as re_:
+                last = re_
+                if ("404" in str(re_) or "400" in str(re_)) and i >= len(cands) and not tried_list:
+                    tried_list = True
+                    try:
+                        ml = _p73_http("https://api.groq.com/openai/v1/models", key)
+                        for it in ml.get("data", []):
+                            mid = it.get("id", "")
+                            if mid and mid not in cands and not any(x in mid.lower() for x in ("whisper", "guard", "tts", "playai", "orpheus", "embed")):
+                                cands.append(mid)
+                    except Exception:
+                        pass
+                    continue
+                if "404" in str(re_) or "400" in str(re_) or "decommission" in str(re_).lower():
+                    continue
+                raise
+        raise last or RuntimeError("no model worked")
 
     if "_p73_chat" not in globals():
         @app.route("/pack73/chat", methods=["POST"])
@@ -30473,20 +30533,8 @@ try:
                 key = _p73_key()
                 if not key:
                     return _p73jsonify({"error": "GROQ_API_KEY not found"})
-                body = _p73json.dumps({
-                    "model": "llama-3.3-70b-versatile",
-                    "messages": [{"role": "system", "content": system}] + msgs,
-                    "temperature": 0.6,
-                    "max_tokens": 1500,
-                }).encode("utf-8")
-                rq = _p73ur.Request(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    data=body,
-                    headers={"Content-Type": "application/json", "Authorization": "Bearer " + key, "User-Agent": "Mozilla/5.0 (DeepOQ)", "Accept": "application/json"},
-                )
-                with _p73ur.urlopen(rq, timeout=60) as rs:
-                    out = _p73json.loads(rs.read().decode("utf-8"))
-                return _p73jsonify({"reply": out["choices"][0]["message"]["content"]})
+                reply = _p73_call(key, system, msgs)
+                return _p73jsonify({"reply": reply})
             except Exception as ex:
                 return _p73jsonify({"error": str(ex)[:200]})
 
