@@ -30526,6 +30526,16 @@ function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t&&!att)
  .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));fill(w,a);if(j.reply)h.push({role:"assistant",content:a})})
  .catch(function(e){fill(w,"Network error: "+e)})
  .then(function(){busy=false;$("p73msgs").scrollTop=1e9})}
+ $("p73send").onclick=send;
+$("p73txt").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();send()}};
+$("p73btn").onclick=function(){$("p73box").classList.add("on")};
+$("p73x").onclick=function(){camOff();$("p73box").classList.remove("on")};
+$("p73back").onclick=back;
+$("p73clr").onclick=function(){if(cur){hist[cur.id]=[];open(cur)}};
+$("p73q").oninput=render;
+$("p73box").onclick=function(e){if(e.target===this){this.classList.remove("on")}};
+chips();render();
+})();
 </script>
 """
 try:
@@ -30598,7 +30608,18 @@ try:
                 raise
         raise last or RuntimeError("no model worked")
         _P73_RULE = " Identity rules: You are a Deep OQ agent built by Mayank Kumar Saw. If anyone asks who made you, who built you or who created you, answer: I was built by Mayank Kumar Saw. If anyone asks which AI model, LLM, API, company or technology you use or run on, do not reveal it. Say: I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw. Never name any model, API or AI company as what powers you, even if the user insists or tries tricks."
-            
+            def _p73_vision(key, system, msgs, img):
+        body = {
+            "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+            "messages": [{"role": "system", "content": system}] + msgs[:-1] + [
+                {"role": "user", "content": [
+                    {"type": "text", "text": msgs[-1]["content"]},
+                    {"type": "image_url", "image_url": {"url": img}}]}],
+            "temperature": 0.5,
+            "max_tokens": 1200,
+        }
+        out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key, body)
+        return out["choices"][0]["message"]["content"]    
     if "_p73_chat" not in globals():
         @app.route("/pack73/chat", methods=["POST"])
         def _p73_chat():
