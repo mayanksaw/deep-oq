@@ -30688,6 +30688,144 @@ try:
 except Exception as _e74:
     print("Pack 74 failed:", _e74)
 # ================= END PACK 74 =================
+# ================= PACK 75: identity + upload + camera =================
+_P75_HTML = r"""
+<style id="oqp75css">
+.p75ib{flex:none;width:44px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:#fff;border-radius:14px;font-size:18px;cursor:pointer}
+.p75ib:hover{background:rgba(255,255,255,.14)}
+#p75chip{display:none;align-items:center;gap:8px;margin:0 14px 8px;padding:7px 12px;border-radius:11px;background:rgba(124,108,255,.18);font-size:12.5px;color:#dcd8ff}
+#p75chip span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#p75chip button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:7px;padding:2px 8px;cursor:pointer}
+#p75cam{display:none;position:fixed;inset:0;z-index:99999;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#p75cam video{max-width:96%;max-height:78%}
+#p75cam button{padding:12px 24px;border:0;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
+</style>
+<div id="p75cam"><video id="p75vid" playsinline muted></video><div style="display:flex;gap:12px"><button id="p75snap" style="background:#7c6cff;color:#fff">Take photo</button><button id="p75cx" style="background:#333;color:#fff">Cancel</button></div></div>
+<input type="file" id="p75file" hidden accept="image/*,.txt,.md,.py,.js,.json,.csv,.html,.css,.java,.c,.cpp,.xml,.log,.sql">
+<input type="file" id="p75cam2" hidden accept="image/*" capture="environment">
+<script id="oqp75js">
+(function(){
+var att=null,stream=null;
+function $(i){return document.getElementById(i)}
+function clearAtt(){att=null;var c=$("p75chip");if(c){c.style.display="none";c.innerHTML=""}}
+function setAtt(o){att=o;var c=$("p75chip");if(!c)return;c.innerHTML="";
+ var s=document.createElement("span");s.textContent=o.name;
+ var x=document.createElement("button");x.textContent="\u2715";x.onclick=clearAtt;
+ c.appendChild(s);c.appendChild(x);c.style.display="flex"}
+function shrink(src,cb){var im=new Image();im.onload=function(){
+ var r=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
+ c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);
+ c.getContext("2d").drawImage(im,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",0.8))};im.src=src}
+function pick(f){if(!f)return;
+ if(f.type.indexOf("image/")===0){var rd=new FileReader();
+  rd.onload=function(){shrink(rd.result,function(d){setAtt({k:"i",name:f.name||"photo.jpg",data:d})})};rd.readAsDataURL(f)}
+ else if(f.size>2000000){alert("File too big. Max 2 MB.")}
+ else{var r2=new FileReader();r2.onload=function(){setAtt({k:"t",name:f.name,text:String(r2.result).slice(0,10000)})};r2.readAsText(f)}}
+function camOff(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$("p75cam").style.display="none"}
+function setup(){
+ var row=$("p73row"),txt=$("p73txt");
+ if(!row||!txt||$("p75fb")||$("p73filb"))return;
+ var fb=document.createElement("button");fb.id="p75fb";fb.className="p75ib";fb.innerHTML="&#128206;";fb.setAttribute("aria-label","Upload file");
+ var cb=document.createElement("button");cb.id="p75cb";cb.className="p75ib";cb.innerHTML="&#128247;";cb.setAttribute("aria-label","Camera");
+ row.insertBefore(fb,txt);row.insertBefore(cb,txt);
+ var chip=document.createElement("div");chip.id="p75chip";row.parentNode.insertBefore(chip,row);
+ fb.onclick=function(){$("p75file").click()};
+ cb.onclick=function(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("p75cam2").click();return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}).then(function(s){
+   stream=s;var v=$("p75vid");v.srcObject=s;v.play();$("p75cam").style.display="flex"}).catch(function(){$("p75cam2").click()})};
+}
+$("p75file").onchange=function(){pick(this.files[0]);this.value=""};
+$("p75cam2").onchange=function(){pick(this.files[0]);this.value=""};
+$("p75snap").onclick=function(){var v=$("p75vid");if(!v.videoWidth)return;
+ var c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;
+ c.getContext("2d").drawImage(v,0,0);var d=c.toDataURL("image/jpeg",0.9);camOff();
+ shrink(d,function(x){setAtt({k:"i",name:"camera.jpg",data:x})})};
+$("p75cx").onclick=camOff;
+var xb=$("p73x");if(xb){var old=xb.onclick;xb.onclick=function(e){camOff();if(old)return old.call(this,e)}}
+var of=window.fetch;
+window.fetch=function(u,o){
+ try{
+  if(att&&typeof u==="string"&&u.indexOf("/pack73/chat")>-1&&o&&o.body){
+   var b=JSON.parse(o.body),m=b.messages,last=m[m.length-1];
+   if(att.k==="t"){last.content=last.content+"\n\n[File: "+att.name+"]\n"+att.text}
+   else{b.image=att.data;last.content="[Image: "+att.name+"] "+last.content}
+   o=Object.assign({},o,{body:JSON.stringify(b)});
+   var nm=att.name;clearAtt();
+   setTimeout(function(){var u2=document.querySelectorAll(".p73r.u .p73m");
+    if(u2.length){var p=document.createElement("p");p.textContent="[Attached: "+nm+"]";p.style.opacity=".7";u2[u2.length-1].appendChild(p)}},0);
+  }
+ }catch(e){}
+ return of.call(this,u,o)};
+setInterval(setup,800);
+})();
+</script>
+"""
+try:
+    import re as _p75re
+    from flask import request as _p75req, jsonify as _p75j
+
+    _P75_ID = ("You are a Deep OQ agent built by Mayank Kumar Saw. Never say you were made by OpenAI, Meta, Google, Groq or any other company, "
+               "and never name the model or API you run on. If asked, say you were built by Mayank Kumar Saw. ")
+    _P75_PLAIN = (" Reply in plain text only. Never use the characters * # $ / or - for formatting. No markdown, no bullets, no tables, "
+                  "no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.")
+    _P75_WHO = r"\bwho\b.{0,25}(made|built|created|developed|trained|owns|own)\b.{0,12}\b(you|u|this)\b|your (creator|developer|maker|owner|founder|boss)|kisne.{0,15}(banaya|bnaya|made|bnai|banai)|tumhe.{0,10}kisne|tera (malik|creator|owner)"
+    _P75_MODEL = r"\b(which|what|whose|kaun)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u|use|using)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on|\bwhich (ai|model)\b"
+
+    def _p75_vision(key, system, msgs, img):
+        last = msgs[-1]
+        vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
+            {"type": "text", "text": last["content"]}, {"type": "image_url", "image_url": {"url": img}}]}]
+        err = None
+        for m in ("meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"):
+            try:
+                out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key,
+                                {"model": m, "messages": vm, "temperature": 0.5, "max_tokens": 1200})
+                return out["choices"][0]["message"]["content"]
+            except RuntimeError as e:
+                err = e
+        raise err or RuntimeError("no vision model worked")
+
+    @app.before_request
+    def _p75_gate():
+        if _p75req.path != "/pack73/chat" or _p75req.method != "POST":
+            return None
+        try:
+            d = _p75req.get_json(force=True, silent=True) or {}
+            system = str(d.get("system", ""))[:2000]
+            msgs = []
+            for m in (d.get("messages") or [])[-20:]:
+                if isinstance(m, dict) and m.get("role") in ("user", "assistant"):
+                    msgs.append({"role": m["role"], "content": str(m.get("content", ""))[:12000]})
+            if not msgs:
+                return _p75j({"error": "empty message"})
+            last = msgs[-1]["content"][:400].lower()
+            if _p75re.search(_P75_WHO, last):
+                return _p75j({"reply": "I was built by Mayank Kumar Saw."})
+            if _p75re.search(_P75_MODEL, last):
+                return _p75j({"reply": "I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw."})
+            kf = globals().get("_p73_key")
+            key = kf() if kf else ""
+            if not key:
+                return _p75j({"error": "Service not set up yet."})
+            sysmsg = _P75_ID + system + _P75_PLAIN
+            img = str(d.get("image", ""))
+            if img.startswith("data:image/") and len(img) < 5000000:
+                reply = _p75_vision(key, sysmsg, msgs, img)
+            else:
+                reply = _p73_call(key, sysmsg, msgs)
+            return _p75j({"reply": reply})
+        except Exception as ex:
+            print("Pack 75 error:", ex)
+            return _p75j({"error": "Something went wrong, please try again."})
+
+    _p75e = PAGE.rfind("</body>")
+    if _p75e >= 0 and 'id="oqp75js"' not in PAGE:
+        PAGE = PAGE[:_p75e] + _P75_HTML + PAGE[_p75e:]
+    print("Pack 75 ready")
+except Exception as _e75:
+    print("Pack 75 failed:", _e75)
+# ================= END PACK 75 =================
 def _db_why():
     try:
         import psycopg
