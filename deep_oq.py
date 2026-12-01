@@ -28213,6 +28213,8 @@ print("Pack 65 ready: injection marking, honesty notice, format and numbered-que
 # ================= END PACK 65 =================
 # ================= PACK 66: PROJECT MAKER v5 (school, college and office projects on any topic) =================
 # Paste BELOW Pack 65 and ABOVE `if __name__ == "__main__":`. Needs Pack 21 (Studio).
+# This ONE file = Project maker v5 + No limits + Fast server (gzip) + Table align fix. Do NOT paste a separate Pack 68 or Pack 69.
+# Made for:  gunicorn deep_oq:app --workers 1 --threads 64 --timeout 600 --graceful-timeout 30 --max-requests 500 --max-requests-jitter 50 --keep-alive 5
 # REPLACE the whole old Pack 66 with this one.
 # What's new in v5 (includes v4 diagrams and v2 features):
 #   - v5 SPEED + NO LIMITS: plan, sections (5 at once), diagrams (4 at once) and extras all run at the same time; daily limits removed
@@ -29621,6 +29623,83 @@ try:
 except Exception as _e66:
     print("Pack 66 failed:", _e66)
 # ================= END PACK 66 =================
+
+# ---------- Part 2 of this pack: NO LIMITS + FAST SERVER (was Pack 68) ----------
+#   1) NO LIMITS: every daily or per-person limit checked with _limit_hit(...) now always passes. (Delete this part to bring them back.)
+#   2) FAST: pages and API answers are gzip-compressed; the big page is compressed once and remembered. Live chat streaming is never touched.
+import gzip as _gz68
+import zlib as _zl68
+
+try:
+    _limit_hit_orig68 = _limit_hit
+
+    def _limit_hit(*_a, **_k):
+        return False
+    print("Pack 66 part 2: limits removed")
+except NameError:
+    print("Pack 66 part 2: no _limit_hit found, nothing to remove")
+
+_GZ68_CACHE = {}
+import threading as _th68
+_GZ68_LOCK = _th68.Lock()   # gunicorn runs 64 threads in one process, so the cache is guarded
+
+
+@app.after_request
+def _gzip68(resp):
+    try:
+        if resp.status_code != 200 or resp.direct_passthrough or resp.is_streamed or "Content-Encoding" in resp.headers:
+            return resp
+        if "gzip" not in (request.headers.get("Accept-Encoding", "") or "").lower():
+            return resp
+        mt = (resp.mimetype or "").lower()
+        if not (mt.startswith("text/") or mt in ("application/json", "application/javascript", "image/svg+xml")) or mt == "text/event-stream":
+            return resp
+        data = resp.get_data()
+        if len(data) < 800:
+            return resp
+        key = (len(data), _zl68.crc32(data)) if len(data) > 40000 else None
+        with _GZ68_LOCK:
+            z = _GZ68_CACHE.get(key) if key else None
+        if z is None:
+            z = _gz68.compress(data, 6)
+            if key:
+                with _GZ68_LOCK:
+                    if len(_GZ68_CACHE) > 8:
+                        _GZ68_CACHE.clear()
+                    _GZ68_CACHE[key] = z
+        resp.set_data(z)
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Content-Length"] = str(len(z))
+        resp.headers.add("Vary", "Accept-Encoding")
+    except Exception as _e:
+        print("gzip skipped:", str(_e)[:100])
+    return resp
+
+
+print("Pack 66 part 2 ready: no limits + gzip")
+
+# ---------- Table align fix (was Pack 69): no more broken numbers like "1 / 3" in chat tables ----------
+# Numbers and words are never cut inside a cell, the first column never wraps, cells line up top-left, wide tables scroll sideways.
+_TBL69_CSS = """
+<style id="oqtbl69">
+table:not(.stutbl){display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-collapse:collapse;margin:10px 0}
+table:not(.stutbl) th,table:not(.stutbl) td{word-break:normal !important;overflow-wrap:normal !important;hyphens:none !important;white-space:normal;text-align:left;vertical-align:middle;padding:9px 14px;min-width:3ch;line-height:1.5}
+table:not(.stutbl) th:first-child,table:not(.stutbl) td:first-child{white-space:nowrap;min-width:4ch}
+table:not(.stutbl) td:not(:first-child){min-width:8ch}
+table:not(.stutbl) th{font-weight:700;white-space:nowrap}
+</style>
+"""
+try:
+    _t69 = PAGE.rfind("</head>")
+    if _t69 < 0:
+        _t69 = PAGE.rfind("</body>")
+    if _t69 >= 0 and 'id="oqtbl69"' not in PAGE:
+        PAGE = PAGE[:_t69] + _TBL69_CSS + PAGE[_t69:]
+    print("Pack 68 part: table align fix ready")
+except Exception as _e69:
+    print("Pack 69 failed:", _e69)
+
+# ================= END PACK 66 =================
 # ================= PACK 67: WAKE-UP + LOGIN RETRY (fixes "connection failed" on the first login) =================
 # Paste BELOW Pack 66 and ABOVE `if __name__ == "__main__":`. It needs no other pack.
 # Why the first login failed: on a free host the server sleeps after about 15 minutes. The first request has to wake it
@@ -29725,6 +29804,30 @@ try:
 except Exception as _e67:
     print("Pack 67 failed:", _e67)
 # ================= END PACK 67 =================
+# ================= PACK 68: TABLE ALIGN FIX (no more broken numbers like "1 / 3" in chat tables) =================
+# Paste BELOW your other packs and ABOVE `if __name__ == "__main__":`. It needs nothing else and is safe to paste once.
+# Problem: on a phone the first column became so narrow that the page cut numbers in the middle (13 became 1 and 3).
+# Fix: words and numbers are never cut inside a cell, the first column never wraps, every cell has the same padding and is
+#      lined up at the top-left, and a wide table scrolls sideways inside the message instead of squeezing.
+_TBL69_CSS = """
+<style id="oqtbl69">
+table:not(.stutbl){display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-collapse:collapse;margin:10px 0}
+table:not(.stutbl) th,table:not(.stutbl) td{word-break:normal !important;overflow-wrap:normal !important;hyphens:none !important;white-space:normal;text-align:left;vertical-align:middle;padding:9px 14px;min-width:3ch;line-height:1.5}
+table:not(.stutbl) th:first-child,table:not(.stutbl) td:first-child{white-space:nowrap;min-width:4ch}
+table:not(.stutbl) td:not(:first-child){min-width:8ch}
+table:not(.stutbl) th{font-weight:700;white-space:nowrap}
+</style>
+"""
+try:
+    _t68 = PAGE.rfind("</head>")
+    if _t68 < 0:
+        _t68 = PAGE.rfind("</body>")
+    if _t68 >= 0 and 'id="oqtbl68"' not in PAGE:
+        PAGE = PAGE[:_t68] + _TBL68_CSS + PAGE[_t68:]
+    print("Pack 68 ready: table align fix")
+except Exception as _e69:
+    print("Pack 68 failed:", _e68)
+# ================= END PACK 68 =================
 def _db_why():
     try:
         import psycopg
