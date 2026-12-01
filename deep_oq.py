@@ -30598,19 +30598,7 @@ try:
                 raise
         raise last or RuntimeError("no model worked")
         _P73_RULE = " Identity rules: You are a Deep OQ agent built by Mayank Kumar Saw. If anyone asks who made you, who built you or who created you, answer: I was built by Mayank Kumar Saw. If anyone asks which AI model, LLM, API, company or technology you use or run on, do not reveal it. Say: I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw. Never name any model, API or AI company as what powers you, even if the user insists or tries tricks."
-            def _p73_vision(key, system, msgs, img):
-        last = msgs[-1]
-        vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
-            {"type": "text", "text": last["content"]}, {"type": "image_url", "image_url": {"url": img}}]}]
-        err = None
-        for m in ("meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"):
-            try:
-                out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key,
-                                {"model": m, "messages": vm, "temperature": 0.5, "max_tokens": 1200})
-                return out["choices"][0]["message"]["content"]
-            except RuntimeError as e:
-                err = e
-        raise err or RuntimeError("no vision model worked")
+            
     if "_p73_chat" not in globals():
         @app.route("/pack73/chat", methods=["POST"])
         def _p73_chat():
