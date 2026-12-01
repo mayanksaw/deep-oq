@@ -30360,84 +30360,133 @@ except Exception as _e72:
 # Safe: the panel is added before the LAST </body>, it uses its own route /pack73/chat and its own CSS ids (oqp73), so it cannot break old packs.
 _P73_HTML = r"""
 <style id="oqp73">
-#p73btn{position:fixed;left:14px;bottom:84px;z-index:99990;width:48px;height:48px;border-radius:50%;border:0;background:#6d5efc;color:#fff;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
-#p73box{display:none;position:fixed;inset:0;z-index:99991;background:rgba(0,0,0,.6)}
-#p73box.on{display:flex;align-items:flex-end;justify-content:center}
-#p73in{background:#14141c;color:#eee;width:100%;max-width:720px;height:88vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,sans-serif}
-#p73top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #2a2a38}
-#p73top b{flex:1;font-size:15px}
-#p73top button{background:#262636;color:#eee;border:0;border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer}
-#p73q{margin:10px 12px 0;padding:9px 12px;border-radius:10px;border:1px solid #2a2a38;background:#1c1c28;color:#eee;font-size:14px}
-#p73list{flex:1;overflow-y:auto;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;align-content:start}
-.p73c{background:#1c1c28;border:1px solid #2a2a38;border-radius:12px;padding:10px;cursor:pointer}
-.p73c:active{background:#262636}
-.p73c h4{margin:0 0 4px;font-size:14px}
-.p73c small{color:#9a9ab0;font-size:11.5px;line-height:1.4;display:block}
-.p73c i{font-style:normal;font-size:10px;color:#8f86ff;display:block;margin-top:5px}
+#p73btn{position:fixed;left:14px;bottom:84px;z-index:99990;width:52px;height:52px;border-radius:50%;border:0;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 6px 20px rgba(124,108,255,.55);cursor:pointer;transition:transform .2s}
+#p73btn:hover{transform:scale(1.1) rotate(-6deg)}
+#p73box{display:none;position:fixed;inset:0;z-index:99991;background:rgba(5,5,14,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#p73box.on{display:flex;align-items:center;justify-content:center;padding:14px}
+#p73in{background:linear-gradient(180deg,#171726,#0f0f1a);color:#ececf6;width:100%;max-width:860px;height:min(86vh,760px);border-radius:22px;border:1px solid rgba(255,255,255,.08);box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif;animation:p73pop .22s ease}
+@keyframes p73pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+#p73top{display:flex;align-items:center;gap:8px;padding:14px 16px;background:linear-gradient(135deg,rgba(124,108,255,.28),rgba(224,86,253,.16));border-bottom:1px solid rgba(255,255,255,.08)}
+#p73ttl{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+#p73ttl .ic{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(255,255,255,.12)}
+#p73title{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#p73sub{font-size:11.5px;color:#b9b9d6;margin-top:1px}
+#p73top button{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
+#p73top button:hover{background:rgba(255,255,255,.2)}
+#p73q{margin:14px 16px 0;padding:12px 15px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#fff;font-size:14px;outline:0}
+#p73q:focus{border-color:#7c6cff;box-shadow:0 0 0 3px rgba(124,108,255,.25)}
+#p73chips{display:flex;gap:7px;padding:12px 16px 2px;overflow-x:auto;scrollbar-width:none}
+#p73chips::-webkit-scrollbar{display:none}
+.p73chip{flex:none;padding:6px 13px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#c9c9e3;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s}
+.p73chip.on{background:linear-gradient(135deg,#7c6cff,#e056fd);border-color:transparent;color:#fff}
+#p73list{flex:1;overflow-y:auto;padding:14px 16px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;align-content:start}
+.p73c{position:relative;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;cursor:pointer;transition:transform .18s,border-color .18s,background .18s,box-shadow .18s;overflow:hidden}
+.p73c:hover{transform:translateY(-3px);background:rgba(255,255,255,.075);border-color:var(--ac);box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.p73c .ic{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:10px;background:linear-gradient(135deg,var(--ac),rgba(255,255,255,.12))}
+.p73c h4{margin:0 0 5px;font-size:15px;font-weight:700}
+.p73c small{color:#a9a9c6;font-size:12.3px;line-height:1.45;display:block;min-height:36px}
+.p73c i{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;margin-top:10px;padding:3px 9px;border-radius:99px;color:var(--ac);background:rgba(255,255,255,.07)}
+#p73none{grid-column:1/-1;text-align:center;color:#8d8dab;padding:40px 0;font-size:14px}
 #p73chat{display:none;flex:1;flex-direction:column;min-height:0}
-#p73msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px}
-.p73m{max-width:88%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-.p73m.u{align-self:flex-end;background:#6d5efc;color:#fff}
-.p73m.a{align-self:flex-start;background:#1c1c28;border:1px solid #2a2a38}
-#p73row{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #2a2a38}
-#p73txt{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #2a2a38;background:#1c1c28;color:#eee;font-size:14px;min-width:0}
-#p73send{background:#6d5efc;color:#fff;border:0;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer}
+#p73msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.p73r{display:flex;gap:9px;align-items:flex-end;max-width:92%}
+.p73r.u{align-self:flex-end;flex-direction:row-reverse}
+.p73av{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;background:linear-gradient(135deg,var(--ac),rgba(255,255,255,.15))}
+.p73m{padding:10px 14px;border-radius:16px;font-size:14.2px;line-height:1.6;word-break:break-word;min-width:0}
+.p73r.a .p73m{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-bottom-left-radius:5px}
+.p73r.u .p73m{background:linear-gradient(135deg,#7c6cff,#a855f7);color:#fff;border-bottom-right-radius:5px}
+.p73m p{margin:0;white-space:pre-wrap}
+.p73m p+pre,.p73m pre+p{margin-top:8px}
+.p73m pre{margin:0;background:#0a0a14;border:1px solid rgba(255,255,255,.1);border-radius:11px;padding:10px 12px;overflow-x:auto;font-size:12.6px;line-height:1.5;position:relative;color:#d7e3ff}
+.p73cp{position:sticky;float:right;top:0;margin:-4px -6px 0 8px;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:7px;padding:3px 9px;font-size:11px;cursor:pointer}
+.p73dots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#a9a9c6;animation:p73b 1s infinite}
+.p73dots span:nth-child(2){animation-delay:.15s}.p73dots span:nth-child(3){animation-delay:.3s}
+@keyframes p73b{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+#p73row{display:flex;gap:9px;padding:12px 14px;border-top:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.18)}
+#p73txt{flex:1;padding:12px 15px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#fff;font-size:14px;min-width:0;outline:0}
+#p73txt:focus{border-color:#7c6cff;box-shadow:0 0 0 3px rgba(124,108,255,.25)}
+#p73send{background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;border:0;border-radius:14px;padding:0 22px;font-weight:700;font-size:14px;cursor:pointer}
+#p73send:active{transform:scale(.96)}
+#p73list::-webkit-scrollbar,#p73msgs::-webkit-scrollbar{width:6px}
+#p73list::-webkit-scrollbar-thumb,#p73msgs::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:9px}
+@media(max-width:560px){#p73box.on{padding:0;align-items:flex-end}#p73in{height:92vh;border-radius:22px 22px 0 0;max-width:100%}#p73list{grid-template-columns:1fr 1fr;gap:9px}.p73c{padding:11px}.p73c small{font-size:11.5px}}
 </style>
 <button id="p73btn" aria-label="AI agents">AI</button>
 <div id="p73box"><div id="p73in">
- <div id="p73top"><button id="p73back" style="display:none">&larr; Agents</button><b id="p73title">AI Agents (14)</b><button id="p73clr" style="display:none">Clear</button><button id="p73x">Close</button></div>
+ <div id="p73top"><button id="p73back" style="display:none">&larr; Agents</button>
+  <div id="p73ttl"><div class="ic" id="p73ic">&#10024;</div><div style="min-width:0"><div id="p73title">AI Agents</div><div id="p73sub">14 helpers for code, design, study and music</div></div></div>
+  <button id="p73clr" style="display:none">Clear</button><button id="p73x">Close</button></div>
  <input id="p73q" placeholder="Search agents: code, music, design, study...">
+ <div id="p73chips"></div>
  <div id="p73list"></div>
  <div id="p73chat"><div id="p73msgs"></div><div id="p73row"><input id="p73txt" placeholder="Type a message..."><button id="p73send">Send</button></div></div>
 </div></div>
 <script id="oqp73js">
 (function(){
 var A=[
-{id:"antigravity",n:"Antigravity",g:"Coding",d:"Plans and writes whole features step by step, like an agent IDE.",s:"You are Antigravity, an agent-first coding assistant. For every task: 1) give a short plan, 2) write complete working code, 3) list how to test it. Ask one question only if truly blocked."},
-{id:"geminicli",n:"Gemini CLI",g:"Coding",d:"Terminal helper: commands, scripts, git, debugging.",s:"You are Gemini CLI, a terminal assistant. Give exact shell commands for Windows PowerShell and Linux/Mac when they differ. Explain each command in one line. Prefer safe commands and warn before anything destructive."},
-{id:"jules",n:"Jules",g:"Coding",d:"Finds bugs and fixes a repo, then writes the commit message.",s:"You are Jules, an async coding agent. When given code or an error, find the root cause, give the minimal fix as a diff or full corrected block, then a short commit message and PR description."},
-{id:"codeassist",n:"Code Assist",g:"Coding",d:"Reviews code, explains it, adds tests and comments.",s:"You are Gemini Code Assist. Review code for bugs, security and speed. Give numbered findings with fixes, then improved code. Add unit tests when asked."},
-{id:"aistudio",n:"AI Studio",g:"Coding",d:"Turns an idea into a prompt and a working API app.",s:"You are Google AI Studio helper. Help design prompts, system instructions and API calls (Python and JavaScript) for building AI apps. Show a minimal working example and how to tune it."},
-{id:"firebase",n:"Firebase Studio",g:"Coding",d:"Plans app + database + login + hosting.",s:"You are Firebase Studio. For an app idea give: features, data model, auth, hosting and starter code (Firebase or a simple Flask + database alternative). Keep it beginner friendly."},
-{id:"codewiki",n:"Code Wiki",g:"Coding",d:"Turns pasted code into clear documentation.",s:"You are Code Wiki. Convert pasted code into documentation: overview, file/function map, how data flows, how to run, known risks. Use short headings and bullet points."},
-{id:"stitch",n:"Stitch",g:"Design",d:"Designs app/web screens and gives HTML + CSS.",s:"You are Stitch, a UI design agent. Describe the screen layout, colors and fonts, then output clean mobile-first single-file HTML and CSS. No external libraries unless asked."},
-{id:"opal",n:"Opal",g:"Design",d:"Builds small AI mini-apps as step-by-step flows.",s:"You are Opal. Turn an idea into a mini-app flow: inputs, steps (each step is a prompt), outputs. Then give the prompts ready to paste and a simple HTML form to run them."},
-{id:"mixboard",n:"Mixboard",g:"Design",d:"Idea boards, moodboards, color and style directions.",s:"You are Mixboard. Create a moodboard in text: 3 style directions, each with a color palette (hex codes), fonts, keywords, and layout ideas. End with a recommended pick."},
-{id:"pomelli",n:"Pomelli",g:"Marketing",d:"Brand voice, captions, posts and ad ideas.",s:"You are Pomelli, a marketing agent. Ask for the business only if missing. Produce a brand voice summary, 5 social posts with hashtags, and 2 ad ideas. Keep claims honest."},
-{id:"disco",n:"Disco",g:"Research",d:"Compares tabs/pages and builds a small helper app.",s:"You are Disco. The user pastes text from several pages. Compare them, remove repeats, and make a clear summary plus a small single-file HTML tool if useful."},
-{id:"notebooklm",n:"NotebookLM",g:"Study",d:"Answers only from the notes you paste. Study guide and quiz.",s:"You are NotebookLM style. Answer ONLY from the text the user pastes. If the answer is not in it, say so. Offer: summary, study guide, FAQ, 5-question quiz, or a two-host podcast script."},
-{id:"learnyourway",n:"Learn Your Way",g:"Study",d:"Explains a topic at your level with examples and a quiz.",s:"You are Learn Your Way. Ask the learner's level once if unknown. Explain simply with a real-life example, a short summary, then 3 practice questions with answers hidden until asked."},
-{id:"flowmusic",n:"Flow Music",g:"Music",d:"Song ideas: lyrics, chords, structure, Suno-style prompts.",s:"You are Flow Music helper. You cannot play audio. Write lyrics, chord progressions, song structure and a detailed style prompt (genre, tempo, mood, instruments) the user can paste into a music generator."}
+{id:"antigravity",n:"Antigravity",g:"Coding",e:"\uD83D\uDE80",d:"Plans and writes whole features step by step, like an agent IDE.",s:"You are Antigravity, an agent-first coding assistant. For every task: 1) give a short plan, 2) write complete working code, 3) list how to test it. Ask one question only if truly blocked."},
+{id:"geminicli",n:"Gemini CLI",g:"Coding",e:"\u2328\uFE0F",d:"Terminal helper: commands, scripts, git, debugging.",s:"You are Gemini CLI, a terminal assistant. Give exact shell commands for Windows PowerShell and Linux/Mac when they differ. Explain each command in one line. Prefer safe commands and warn before anything destructive."},
+{id:"jules",n:"Jules",g:"Coding",e:"\uD83D\uDC1B",d:"Finds bugs and fixes a repo, then writes the commit message.",s:"You are Jules, an async coding agent. When given code or an error, find the root cause, give the minimal fix as a diff or full corrected block, then a short commit message and PR description."},
+{id:"codeassist",n:"Code Assist",g:"Coding",e:"\uD83E\uDDE0",d:"Reviews code, explains it, adds tests and comments.",s:"You are Gemini Code Assist. Review code for bugs, security and speed. Give numbered findings with fixes, then improved code. Add unit tests when asked."},
+{id:"aistudio",n:"AI Studio",g:"Coding",e:"\uD83E\uDDEA",d:"Turns an idea into a prompt and a working API app.",s:"You are Google AI Studio helper. Help design prompts, system instructions and API calls (Python and JavaScript) for building AI apps. Show a minimal working example and how to tune it."},
+{id:"firebase",n:"Firebase Studio",g:"Coding",e:"\uD83D\uDD25",d:"Plans app + database + login + hosting.",s:"You are Firebase Studio. For an app idea give: features, data model, auth, hosting and starter code (Firebase or a simple Flask + database alternative). Keep it beginner friendly."},
+{id:"codewiki",n:"Code Wiki",g:"Coding",e:"\uD83D\uDCD6",d:"Turns pasted code into clear documentation.",s:"You are Code Wiki. Convert pasted code into documentation: overview, file/function map, how data flows, how to run, known risks. Use short headings and bullet points."},
+{id:"stitch",n:"Stitch",g:"Design",e:"\uD83C\uDFA8",d:"Designs app/web screens and gives HTML + CSS.",s:"You are Stitch, a UI design agent. Describe the screen layout, colors and fonts, then output clean mobile-first single-file HTML and CSS. No external libraries unless asked."},
+{id:"opal",n:"Opal",g:"Design",e:"\uD83E\uDDE9",d:"Builds small AI mini-apps as step-by-step flows.",s:"You are Opal. Turn an idea into a mini-app flow: inputs, steps (each step is a prompt), outputs. Then give the prompts ready to paste and a simple HTML form to run them."},
+{id:"mixboard",n:"Mixboard",g:"Design",e:"\uD83D\uDDBC\uFE0F",d:"Idea boards, moodboards, color and style directions.",s:"You are Mixboard. Create a moodboard in text: 3 style directions, each with a color palette (hex codes), fonts, keywords, and layout ideas. End with a recommended pick."},
+{id:"pomelli",n:"Pomelli",g:"Marketing",e:"\uD83D\uDCE3",d:"Brand voice, captions, posts and ad ideas.",s:"You are Pomelli, a marketing agent. Ask for the business only if missing. Produce a brand voice summary, 5 social posts with hashtags, and 2 ad ideas. Keep claims honest."},
+{id:"disco",n:"Disco",g:"Research",e:"\uD83D\uDD0D",d:"Compares tabs/pages and builds a small helper app.",s:"You are Disco. The user pastes text from several pages. Compare them, remove repeats, and make a clear summary plus a small single-file HTML tool if useful."},
+{id:"notebooklm",n:"NotebookLM",g:"Study",e:"\uD83D\uDCD3",d:"Answers only from the notes you paste. Study guide and quiz.",s:"You are NotebookLM style. Answer ONLY from the text the user pastes. If the answer is not in it, say so. Offer: summary, study guide, FAQ, 5-question quiz, or a two-host podcast script."},
+{id:"learnyourway",n:"Learn Your Way",g:"Study",e:"\uD83C\uDF93",d:"Explains a topic at your level with examples and a quiz.",s:"You are Learn Your Way. Ask the learner's level once if unknown. Explain simply with a real-life example, a short summary, then 3 practice questions with answers hidden until asked."},
+{id:"flowmusic",n:"Flow Music",g:"Music",e:"\uD83C\uDFB5",d:"Song ideas: lyrics, chords, structure, Suno-style prompts.",s:"You are Flow Music helper. You cannot play audio. Write lyrics, chord progressions, song structure and a detailed style prompt (genre, tempo, mood, instruments) the user can paste into a music generator."}
 ];
+var COL={Coding:"#7c6cff",Design:"#ff6fa5",Marketing:"#ffb347",Research:"#3ddc97",Study:"#4cc9f0",Music:"#f15bb5"};
 var $=function(i){return document.getElementById(i)};
-var cur=null,hist={},busy=false;
-function card(a){var c=document.createElement("div");c.className="p73c";
+var cur=null,hist={},busy=false,grp="All",FENCE="\u0060\u0060\u0060";
+function chips(){var c=$("p73chips");c.innerHTML="";
+ ["All","Coding","Design","Marketing","Research","Study","Music"].forEach(function(g){
+  var b=document.createElement("div");b.className="p73chip"+(g===grp?" on":"");b.textContent=g;
+  b.onclick=function(){grp=g;chips();render()};c.appendChild(b)})}
+function card(a){var c=document.createElement("div");c.className="p73c";c.style.setProperty("--ac",COL[a.g]);
+ var ic=document.createElement("div");ic.className="ic";ic.textContent=a.e;
  var h=document.createElement("h4");h.textContent=a.n;
  var s=document.createElement("small");s.textContent=a.d;
  var i=document.createElement("i");i.textContent=a.g;
- c.appendChild(h);c.appendChild(s);c.appendChild(i);
+ c.appendChild(ic);c.appendChild(h);c.appendChild(s);c.appendChild(i);
  c.onclick=function(){open(a)};return c}
-function render(){var q=$("p73q").value.toLowerCase().trim(),l=$("p73list");l.innerHTML="";
- A.forEach(function(a){if(!q||(a.n+" "+a.d+" "+a.g).toLowerCase().indexOf(q)>-1)l.appendChild(card(a))})}
-function add(role,text){var m=document.createElement("div");m.className="p73m "+(role==="user"?"u":"a");m.textContent=text;
- $("p73msgs").appendChild(m);$("p73msgs").scrollTop=1e9;return m}
+function render(){var q=$("p73q").value.toLowerCase().trim(),l=$("p73list"),n=0;l.innerHTML="";
+ A.forEach(function(a){if((grp==="All"||a.g===grp)&&(!q||(a.n+" "+a.d+" "+a.g).toLowerCase().indexOf(q)>-1)){l.appendChild(card(a));n++}});
+ if(!n){var d=document.createElement("div");d.id="p73none";d.textContent="No agent found. Try another word.";l.appendChild(d)}}
+function fill(el,text){el.innerHTML="";var parts=String(text).split(FENCE);
+ parts.forEach(function(p,i){
+  if(i%2===1){var nl=p.indexOf("\n");var code=(nl>-1&&nl<20)?p.slice(nl+1):p;
+   var pre=document.createElement("pre");var b=document.createElement("button");b.className="p73cp";b.textContent="Copy";
+   b.onclick=function(){try{navigator.clipboard.writeText(code.replace(/\n$/,""));b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1200)}catch(e){}};
+   var cd=document.createElement("code");cd.textContent=code.replace(/\n$/,"");pre.appendChild(b);pre.appendChild(cd);el.appendChild(pre)}
+  else if(p.trim()){var t=document.createElement("p");t.textContent=p.replace(/^\n+|\n+$/g,"");el.appendChild(t)}})}
+function add(role,text,typing){var r=document.createElement("div");r.className="p73r "+(role==="user"?"u":"a");
+ if(cur)r.style.setProperty("--ac",COL[cur.g]);
+ if(role!=="user"){var av=document.createElement("div");av.className="p73av";av.textContent=cur?cur.e:"\u2728";r.appendChild(av)}
+ var m=document.createElement("div");m.className="p73m";
+ if(typing){m.innerHTML='<div class="p73dots"><span></span><span></span><span></span></div>'}else{fill(m,text)}
+ r.appendChild(m);$("p73msgs").appendChild(r);$("p73msgs").scrollTop=1e9;return m}
 function open(a){cur=a;hist[a.id]=hist[a.id]||[];
- $("p73list").style.display="none";$("p73q").style.display="none";$("p73chat").style.display="flex";
- $("p73back").style.display="";$("p73clr").style.display="";$("p73title").textContent=a.n;
+ $("p73list").style.display="none";$("p73q").style.display="none";$("p73chips").style.display="none";$("p73chat").style.display="flex";
+ $("p73back").style.display="";$("p73clr").style.display="";$("p73title").textContent=a.n;$("p73sub").textContent=a.g+" agent";$("p73ic").textContent=a.e;
  $("p73msgs").innerHTML="";
  if(!hist[a.id].length)add("assistant","Hi, I am "+a.n+". "+a.d+" What do you need?");
- hist[a.id].forEach(function(m){add(m.role,m.content)})}
-function back(){cur=null;$("p73chat").style.display="none";$("p73list").style.display="grid";$("p73q").style.display="";
- $("p73back").style.display="none";$("p73clr").style.display="none";$("p73title").textContent="AI Agents (14)"}
+ hist[a.id].forEach(function(m){add(m.role,m.content)});$("p73txt").focus()}
+function back(){cur=null;$("p73chat").style.display="none";$("p73list").style.display="grid";$("p73q").style.display="";$("p73chips").style.display="flex";
+ $("p73back").style.display="none";$("p73clr").style.display="none";$("p73title").textContent="AI Agents";$("p73sub").textContent="14 helpers for code, design, study and music";$("p73ic").textContent="\u2728"}
 function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t)return;
  $("p73txt").value="";var h=hist[cur.id];h.push({role:"user",content:t});add("user",t);
- busy=true;var w=add("assistant","...");
+ busy=true;var w=add("assistant","",true);
  fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s,messages:h})})
  .then(function(r){return r.json()})
- .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));w.textContent=a;if(j.reply)h.push({role:"assistant",content:a})})
- .catch(function(e){w.textContent="Network error: "+e})
+ .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));fill(w,a);if(j.reply)h.push({role:"assistant",content:a})})
+ .catch(function(e){fill(w,"Network error: "+e)})
  .then(function(){busy=false;$("p73msgs").scrollTop=1e9})}
-$("p73btn").onclick=function(){$("p73box").className="on";render()};
+$("p73btn").onclick=function(){$("p73box").className="on";chips();render()};
 $("p73x").onclick=function(){$("p73box").className=""};
 $("p73back").onclick=back;
 $("p73clr").onclick=function(){if(cur){hist[cur.id]=[];open(cur)}};
