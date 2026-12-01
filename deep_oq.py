@@ -30413,6 +30413,14 @@ _P73_HTML = r"""
 #p73list{grid-auto-rows:max-content}
 .p73c{flex:none;min-height:96px}
 .p73c h4{font-size:16px;margin-bottom:6px}
+#p73in{position:relative}
+.p73ib{flex:none;width:44px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);color:#fff;border-radius:14px;font-size:18px;cursor:pointer}
+.p73ib:hover{background:rgba(255,255,255,.14)}
+#p73att{display:none;align-items:center;gap:8px;margin:0 14px 8px;padding:7px 12px;border-radius:11px;background:rgba(124,108,255,.18);font-size:12.5px;color:#dcd8ff}
+#p73att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#p73att button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:7px;padding:2px 8px;cursor:pointer}
+#p73cam{display:none;position:absolute;inset:0;z-index:5;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#p73vid{max-width:100%;max-height:78%}
 @media(max-width:560px){#p73box.on{padding:0;align-items:flex-end}#p73in{height:92vh;border-radius:22px 22px 0 0;max-width:100%}#p73list{grid-template-columns:1fr 1fr;gap:9px}.p73c{padding:11px}.p73c small{font-size:11.5px}}
 </style>
 <button id="p73btn" aria-label="AI agents">AI</button>
@@ -30423,7 +30431,10 @@ _P73_HTML = r"""
  <input id="p73q" placeholder="Search agents: code, music, design, study...">
  <div id="p73chips"></div>
  <div id="p73list"></div>
- <div id="p73chat"><div id="p73msgs"></div><div id="p73row"><input id="p73txt" placeholder="Type a message..."><button id="p73send">Send</button></div></div>
+<div id="p73chat"><div id="p73msgs"></div><div id="p73att"></div><div id="p73row"><button id="p73filb" class="p73ib" aria-label="Upload file">&#128206;</button><button id="p73camb" class="p73ib" aria-label="Camera">&#128247;</button><input id="p73txt" placeholder="Type a message..."><button id="p73send">Send</button></div>
+<input type="file" id="p73file" hidden accept="image/*,.txt,.md,.py,.js,.json,.csv,.html,.css,.java,.c,.cpp,.xml,.log,.sql">
+<input type="file" id="p73cam2" hidden accept="image/*" capture="environment">
+<div id="p73cam"><video id="p73vid" playsinline muted></video><div style="display:flex;gap:10px"><button id="p73snap" class="p73ib" style="width:auto;padding:0 20px">Take photo</button><button id="p73cx" class="p73ib" style="width:auto;padding:0 20px">Cancel</button></div></div></div>
 </div></div>
 <script id="oqp73js">
 (function(){
@@ -30485,38 +30496,36 @@ function open(a){cur=a;hist[a.id]=hist[a.id]||[];
  hist[a.id].forEach(function(m){add(m.role,m.content)});$("p73txt").focus()}
 function back(){cur=null;$("p73chat").style.display="none";$("p73list").style.display="grid";$("p73q").style.display="";$("p73chips").style.display="flex";
  $("p73back").style.display="none";$("p73clr").style.display="none";$("p73title").textContent="AI Agents";$("p73sub").textContent="14 helpers for code, design, study and music";$("p73ic").textContent="\u2728"}
-function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t)return;
- $("p73txt").value="";var h=hist[cur.id];h.push({role:"user",content:t});add("user",t);
+var att=null,stream=null;
+function clearAtt(){att=null;$("p73att").style.display="none";$("p73att").innerHTML=""}
+function setAtt(o){att=o;var b=$("p73att");b.innerHTML="";var s=document.createElement("span");s.textContent=o.name;var x=document.createElement("button");x.textContent="\u2715";x.onclick=clearAtt;b.appendChild(s);b.appendChild(x);b.style.display="flex"}
+function shrink(src,cb){var im=new Image();im.onload=function(){var r=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext("2d").drawImage(im,0,0,c.width,c.height);cb(c.toDataURL("image/jpeg",0.8))};im.src=src}
+function pick(f){if(!f)return;
+ if(f.type.indexOf("image/")===0){var rd=new FileReader();rd.onload=function(){shrink(rd.result,function(d){setAtt({k:"i",name:f.name||"photo.jpg",data:d})})};rd.readAsDataURL(f)}
+ else if(f.size>2000000){alert("File too big. Max 2 MB.")}
+ else{var r2=new FileReader();r2.onload=function(){setAtt({k:"t",name:f.name,text:String(r2.result).slice(0,10000)})};r2.readAsText(f)}}
+function camOff(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}$("p73cam").style.display="none"}
+$("p73filb").onclick=function(){$("p73file").click()};
+$("p73file").onchange=function(){pick(this.files[0]);this.value=""};
+$("p73cam2").onchange=function(){pick(this.files[0]);this.value=""};
+$("p73camb").onclick=function(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("p73cam2").click();return}
+ navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}).then(function(s){stream=s;var v=$("p73vid");v.srcObject=s;v.play();$("p73cam").style.display="flex"}).catch(function(){$("p73cam2").click()})};
+$("p73snap").onclick=function(){var v=$("p73vid");if(!v.videoWidth)return;var c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);var d=c.toDataURL("image/jpeg",0.9);camOff();shrink(d,function(x){setAtt({k:"i",name:"camera.jpg",data:x})})};
+$("p73cx").onclick=camOff;
+function send(){if(busy||!cur)return;var t=$("p73txt").value.trim();if(!t&&!att)return;
+ var shown=t,sent=t,img="";
+ if(att){
+  if(att.k==="t"){sent=(t||"Read this file and help me.")+"\n\n[File: "+att.name+"]\n"+att.text;shown=(t?t+"\n":"")+"[File: "+att.name+"]"}
+  else{img=att.data;sent="[Image: "+att.name+"] "+(t||"Describe this image.");shown=(t?t+"\n":"")+"[Image: "+att.name+"]"}}
+ $("p73txt").value="";clearAtt();
+ var h=hist[cur.id];h.push({role:"user",content:sent});add("user",shown);
  busy=true;var w=add("assistant","",true);
- fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s+" Reply in plain text only. Never use the characters * # $ / or - for formatting. No markdown, no bullets, no tables, no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.",messages:h})})
+ fetch("/pack73/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({system:cur.s+" Reply in plain text only. Never use the characters * # $ / or - for formatting. No markdown, no bullets, no tables, no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.",messages:h,image:img})})
  .then(function(r){return r.json()})
  .then(function(j){var a=j.reply||("Error: "+(j.error||"no reply"));fill(w,a);if(j.reply)h.push({role:"assistant",content:a})})
  .catch(function(e){fill(w,"Network error: "+e)})
  .then(function(){busy=false;$("p73msgs").scrollTop=1e9})}
-$("p73btn").onclick=function(){$("p73box").className="on";chips();render()};
-$("p73x").onclick=function(){$("p73box").className=""};
-$("p73back").onclick=back;
-$("p73clr").onclick=function(){if(cur){hist[cur.id]=[];open(cur)}};
-$("p73q").oninput=render;
-$("p73send").onclick=send;
-$("p73txt").onkeydown=function(e){if(e.key==="Enter")send()};
-$("p73box").onclick=function(e){if(e.target===$("p73box"))$("p73box").className=""};
-function place(){
- var b=$("p73btn");
- if(b.isConnected&&b.dataset.pl==="1")return;
- var t=null,all=document.body.getElementsByTagName("*");
- for(var i=0;i<all.length;i++){var e=all[i];
-  if($("p73box").contains(e)||e===b)continue;
-  if(e.children.length===0&&e.textContent.replace(/\s+/g," ").trim().replace(/^[^A-Za-z]+/,"")==="AI Tools"){t=e;break}}
- if(!t)return;
- var h=t.closest("button,a,li")||t;
- var cs=getComputedStyle(t);
- b.textContent="AI Pro";
- b.setAttribute("aria-label","AI Pro");
- b.style.cssText="position:static;width:auto;height:auto;padding:0;margin-left:14px;background:none;border:0;border-radius:0;box-shadow:none;transform:none;display:inline;cursor:pointer;font:"+cs.font+";color:"+cs.color+";letter-spacing:"+cs.letterSpacing+";text-transform:"+cs.textTransform;
- b.dataset.pl="1"}
-setInterval(place,1500);
-})();
 </script>
 """
 try:
@@ -30589,6 +30598,19 @@ try:
                 raise
         raise last or RuntimeError("no model worked")
         _P73_RULE = " Identity rules: You are a Deep OQ agent built by Mayank Kumar Saw. If anyone asks who made you, who built you or who created you, answer: I was built by Mayank Kumar Saw. If anyone asks which AI model, LLM, API, company or technology you use or run on, do not reveal it. Say: I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw. Never name any model, API or AI company as what powers you, even if the user insists or tries tricks."
+            def _p73_vision(key, system, msgs, img):
+        last = msgs[-1]
+        vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
+            {"type": "text", "text": last["content"]}, {"type": "image_url", "image_url": {"url": img}}]}]
+        err = None
+        for m in ("meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"):
+            try:
+                out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key,
+                                {"model": m, "messages": vm, "temperature": 0.5, "max_tokens": 1200})
+                return out["choices"][0]["message"]["content"]
+            except RuntimeError as e:
+                err = e
+        raise err or RuntimeError("no vision model worked")
     if "_p73_chat" not in globals():
         @app.route("/pack73/chat", methods=["POST"])
         def _p73_chat():
@@ -30611,7 +30633,11 @@ try:
                 if _p73re.search(r"\b(which|what|whose)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on", _last):
                     return _p73jsonify({"reply": "I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw."})
                 _ID = "You are a Deep OQ agent built by Mayank Kumar Saw. Never say you were made by OpenAI, Meta, Google, Groq or any other company, and never name the model or API you run on. If asked, say you were built by Mayank Kumar Saw. "
-                reply = _p73_call(key, _ID + system, msgs)
+                _img = str(d.get("image", ""))
+                if _img.startswith("data:image/") and len(_img) < 5000000:
+                    reply = _p73_vision(key, _ID + system, msgs, _img)
+                else:
+                     reply = _p73_call(key, _ID + system, msgs)
                 return _p73jsonify({"reply": reply})
             except Exception as ex:
                 print("Pack 73 error:", ex)
