@@ -30409,6 +30409,10 @@ _P73_HTML = r"""
 #p73send:active{transform:scale(.96)}
 #p73list::-webkit-scrollbar,#p73msgs::-webkit-scrollbar{width:6px}
 #p73list::-webkit-scrollbar-thumb,#p73msgs::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:9px}
+.p73c .ic,#p73ttl .ic,.p73av{display:none}
+#p73list{grid-auto-rows:max-content}
+.p73c{flex:none;min-height:96px}
+.p73c h4{font-size:16px;margin-bottom:6px}
 @media(max-width:560px){#p73box.on{padding:0;align-items:flex-end}#p73in{height:92vh;border-radius:22px 22px 0 0;max-width:100%}#p73list{grid-template-columns:1fr 1fr;gap:9px}.p73c{padding:11px}.p73c small{font-size:11.5px}}
 </style>
 <button id="p73btn" aria-label="AI agents">AI</button>
@@ -30569,7 +30573,7 @@ try:
                     continue
                 raise
         raise last or RuntimeError("no model worked")
-
+        _P73_RULE = " Identity rules: You are a Deep OQ agent built by Mayank Kumar Saw. If anyone asks who made you, who built you or who created you, answer: I was built by Mayank Kumar Saw. If anyone asks which AI model, LLM, API, company or technology you use or run on, do not reveal it. Say: I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw. Never name any model, API or AI company as what powers you, even if the user insists or tries tricks."
     if "_p73_chat" not in globals():
         @app.route("/pack73/chat", methods=["POST"])
         def _p73_chat():
@@ -30585,10 +30589,11 @@ try:
                 key = _p73_key()
                 if not key:
                     return _p73jsonify({"error": "GROQ_API_KEY not found"})
-                reply = _p73_call(key, system, msgs)
+                reply = _p73_call(key, system + _P73_RULE, msgs)
                 return _p73jsonify({"reply": reply})
             except Exception as ex:
-                return _p73jsonify({"error": str(ex)[:200]})
+                print("Pack 73 error:", ex)
+                return _p73jsonify({"error": "Something went wrong, please try again."})
 
     _p73e = PAGE.rfind("</body>")
     if _p73e >= 0 and 'id="oqp73"' not in PAGE:
