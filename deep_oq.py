@@ -30819,7 +30819,7 @@ try:
             if _p75re.search(_P75_WHO, last):
                 return _p75j({"reply": "I was built by Mayank Kumar Saw."})
             if _p75re.search(_P75_MODEL, last):
-                return _p75j({"reply": "I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw."})
+                return _p75j({"reply": "I can't share details, but I was built by Mayank Kumar Saw."})
             kf = globals().get("_p73_key")
             key = kf() if kf else ""
             if not key:
