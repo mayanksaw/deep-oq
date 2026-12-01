@@ -30328,6 +30328,30 @@ def _gzip71(resp):
 
 print("Pack 71 part 2 ready: no limits + gzip")
 # ================= END PACK 71 =================
+# ================= PACK 72: TABLE ALIGN FIX (no more broken numbers like "1 / 3" in chat tables) =================
+# Paste BELOW Pack 71 and ABOVE `if __name__ == "__main__":`. It needs nothing else and is safe to paste once.
+# REPLACE the old table fix (the one that prints "Pack 68 ready: table align fix") with this one. Also use the new Pack 71 file.
+# Problem: on a phone the first column became so narrow that the page cut numbers in the middle (13 became 1 and 3).
+# Fix: words and numbers are never cut inside a cell, the first column never wraps, every cell has the same padding and is
+#      lined up at the top-left, and a wide table scrolls sideways inside the message instead of squeezing.
+# Safe: the CSS goes before the FIRST </head> (the real one at the top), never inside a script that only contains that text.
+_TBL72_CSS = """
+<style id="oqtbl72">
+table:not(.stutbl){display:block;width:max-content;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border-collapse:collapse;margin:10px 0}
+table:not(.stutbl) th,table:not(.stutbl) td{word-break:normal !important;overflow-wrap:normal !important;hyphens:none !important;white-space:normal;text-align:left;vertical-align:middle;padding:9px 14px;min-width:3ch;line-height:1.5}
+table:not(.stutbl) th:first-child,table:not(.stutbl) td:first-child{white-space:nowrap;min-width:4ch}
+table:not(.stutbl) td:not(:first-child){min-width:8ch}
+table:not(.stutbl) th{font-weight:700;white-space:nowrap}
+</style>
+"""
+try:
+    _t72 = PAGE.find("</head>")
+    if _t72 >= 0 and 'id="oqtbl72"' not in PAGE and 'id="oqtbl68"' not in PAGE and 'id="oqtbl69"' not in PAGE:
+        PAGE = PAGE[:_t72] + _TBL72_CSS + PAGE[_t72:]
+    print("Pack 72 ready: table align fix")
+except Exception as _e72:
+    print("Pack 72 failed:", _e72)
+# ================= END PACK 72 =================
 def _db_why():
     try:
         import psycopg
