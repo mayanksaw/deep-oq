@@ -29828,24 +29828,34 @@ try:
 except Exception as _e68:
     print("Pack 68 failed:", _e68)
 # ================= END PACK 68 =================
-# ================= PACK 69: VOICE STAYS IN HINDI OR ENGLISH (no more Bengali / Urdu / other languages) =================
+# ================= PACK 69: VOICE LANGUAGES (all languages, Hindi + English first, no more wrong-language mix-ups) =================
 # Paste BELOW Pack 68 and ABOVE `if __name__ == "__main__":`. It needs no other pack and is safe to paste once.
 # Problem: you speak Hindi or English, but the voice listener guessed another language (for example Bengali letters
 #   in the chat) and Deep OQ then answered in that language.
 # Why: /api/transcribe let Whisper guess the language on its own. With an Indian accent, or Hinglish, Whisper often
 #   guesses Bengali, Urdu, Marathi or Nepali. The page then read the language from those letters and the answer followed.
 # What this pack does:
-#   1) Voice is locked to Hindi + English. Whisper gets a Hindi/English hint so it starts in the right language.
+#   1) Hindi + English are the main pair. Whisper gets a Hindi/English hint so it starts in the right language.
 #   2) If Whisper still picks another language, or writes other letters (Bengali, Urdu, Tamil ...), the same recording is
 #      listened to again in Hindi and in English, and the better result is kept (Hindi -> Devanagari, English -> Latin).
 #   3) The browser's own speech listener (used by the YouTube / VR / ask buttons) is also forced to Hindi or English India.
 #   4) A voice language that was saved by mistake (Bengali etc.) is reset to "Auto (Hindi or English)" once.
-# Want one more language back? Render > Environment > DEEP_OQ_VOICE_LANGS = hi,en,bn   (default is hi,en)
+# ALL 28 languages work (Bengali, Tamil, Telugu, Marathi, Gujarati, Punjabi, Urdu, Kannada, Malayalam, Nepali, Spanish, French,
+#   German, Arabic, Japanese, Korean, Chinese, Portuguese, Russian ...). Hindi and English stay the main pair: another language
+#   is accepted only when Whisper is clearly sure, otherwise the recording is read as Hindi or English.
+# Settings on Render > Environment (all optional):
+#   DEEP_OQ_VOICE_LANGS = all (default) | hi,en (strict, only Hindi and English) | hi,en,bn (your own list)
+#   DEEP_OQ_VOICE_SURE  = -0.35 (default; closer to 0 = stricter before accepting another language, e.g. -0.2)
 # If a person picks another language on purpose in the voice-call menu (Tamil, Bengali ...), the page still respects it.
 
-_V69_ALLOWED = [c.strip().lower()[:2] for c in os.environ.get("DEEP_OQ_VOICE_LANGS", "hi,en").replace(";", ",").split(",")
-                if c.strip()] or ["hi", "en"]
-_V69_ALLOWED = [c for c in dict.fromkeys(_V69_ALLOWED) if c in _WH_CODES] or ["hi", "en"]
+_V69_CORE = ["hi", "en"]          # your main languages: always tried first, and the safe fallback
+_V69_RAW = os.environ.get("DEEP_OQ_VOICE_LANGS", "all").strip().lower()
+if _V69_RAW in ("", "all", "*"):
+    _V69_ALLOWED = ["hi", "en"] + sorted(c for c in _WH_CODES if c not in _V69_CORE)   # ALL languages
+else:
+    _V69_ALLOWED = [c.strip()[:2] for c in _V69_RAW.replace(";", ",").split(",") if c.strip()]
+    _V69_ALLOWED = [c for c in dict.fromkeys(_V69_ALLOWED) if c in _WH_CODES] or list(_V69_CORE)
+_V69_SURE = float(os.environ.get("DEEP_OQ_VOICE_SURE", "-0.35"))   # confidence needed to accept a language other than Hindi/English
 _V69_PROMPT = {
     "hi": "यह बातचीत हिंदी में है। नमस्ते, आप कैसे हैं? मुझे यह सवाल समझाइए।",
     "en": "This is a conversation in English. Hello, how are you? Please explain this question to me.",
@@ -29952,9 +29962,8 @@ def _v69_call(raw, filename, model, language, prompt):
 
 
 def _v69_transcribe(raw, filename, hint):
-    langs = list(_V69_ALLOWED)
-    order = ([hint] if hint in langs else []) + [c for c in langs if c != hint]
-    primary = order[0]
+    langs = list(_V69_CORE)        # the safe pair used for the second listen
+    primary = hint if hint in langs else "en"
     last = None
     for model in WHISPER_MODELS:
         try:
@@ -29962,6 +29971,9 @@ def _v69_transcribe(raw, filename, hint):
             text, det, sc = _v69_call(raw, filename, model, "", _V69_PROMPT.get(primary, ""))
             if (det in langs or not det) and _v69_script_ok(text, langs):
                 return _v69_clean(text), det or primary
+            # another language is accepted only if it is allowed AND Whisper is clearly sure (not an accent mix-up)
+            if det in _V69_ALLOWED and det not in langs and text and sc >= _V69_SURE:
+                return _v69_clean(text), det
             print("voice69: heard %r (%s) -> listening again in %s" % (det, text[:40], "/".join(langs)))
             # pass 2: Whisper picked another language: listen again forcing each allowed language, keep the best
             best = None
@@ -29998,7 +30010,7 @@ def api_transcribe69():
         return jsonify(text="")
     asked = str(request.form.get("lang", "")).strip().lower()[:2]
     # a language chosen on purpose that is not in the allowed list (e.g. Tamil in the voice-call menu) is respected as before
-    if asked in _WH_CODES and asked not in _V69_ALLOWED:
+    if asked in _WH_CODES and asked not in _V69_CORE:
         try:
             for model in WHISPER_MODELS:
                 try:
@@ -30015,13 +30027,13 @@ def api_transcribe69():
         print("voice69 transcribe failed:", str(e)[:200])
         return jsonify(error="Could not turn your voice into text right now. Try again in a minute."), 502
     deva, latin, _o = _v69_script_share(text)
-    return jsonify(text=text, lang=("hi" if deva > latin else "en"))
+    return jsonify(text=text, lang=(code if code not in _V69_CORE else ("hi" if deva > latin else "en")))
 
 
 try:
     if "api_transcribe" in app.view_functions:
         app.view_functions["api_transcribe"] = api_transcribe69   # same address, new brain
-        print("Pack 69 ready: voice locked to", "+".join(_V69_ALLOWED))
+        print("Pack 69 ready: voice languages", len(_V69_ALLOWED), "(Hindi + English first)")
     else:
         print("Pack 69: /api/transcribe route not found, server part skipped")
 except Exception as _e69s:
