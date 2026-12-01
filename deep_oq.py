@@ -30093,6 +30093,260 @@ try:
 except Exception as _e69:
     print("Pack 69 failed:", _e69)
 # ================= END PACK 69 =================
+# ================= PACK 70: VOICE STAYS IN HINDI OR ENGLISH (no more Bengali / Urdu / other languages) =================
+# Paste BELOW Pack 68 and ABOVE `if __name__ == "__main__":`. It needs no other pack and is safe to paste once.
+# Problem: you speak Hindi or English, but the voice listener guessed another language (for example Bengali letters
+#   in the chat) and Deep OQ then answered in that language.
+# Why: /api/transcribe let Whisper guess the language on its own. With an Indian accent, or Hinglish, Whisper often
+#   guesses Bengali, Urdu, Marathi or Nepali. The page then read the language from those letters and the answer followed.
+# What this pack does:
+#   1) Voice is locked to Hindi + English. Whisper gets a Hindi/English hint so it starts in the right language.
+#   2) If Whisper still picks another language, or writes other letters (Bengali, Urdu, Tamil ...), the same recording is
+#      listened to again in Hindi and in English, and the better result is kept (Hindi -> Devanagari, English -> Latin).
+#   3) The browser's own speech listener (used by the YouTube / VR / ask buttons) is also forced to Hindi or English India.
+#   4) A voice language that was saved by mistake (Bengali etc.) is reset to "Auto (Hindi or English)" once.
+# Want one more language back? Render > Environment > DEEP_OQ_VOICE_LANGS = hi,en,bn   (default is hi,en)
+# If a person picks another language on purpose in the voice-call menu (Tamil, Bengali ...), the page still respects it.
+
+_V70_ALLOWED = [c.strip().lower()[:2] for c in os.environ.get("DEEP_OQ_VOICE_LANGS", "hi,en").replace(";", ",").split(",")
+                if c.strip()] or ["hi", "en"]
+_V70_ALLOWED = [c for c in dict.fromkeys(_V70_ALLOWED) if c in _WH_CODES] or ["hi", "en"]
+_V70_PROMPT = {
+    "hi": "यह बातचीत हिंदी में है। नमस्ते, आप कैसे हैं? मुझे यह सवाल समझाइए।",
+    "en": "This is a conversation in English. Hello, how are you? Please explain this question to me.",
+}
+_V70_NAME2CODE = dict(_WH_CODES_BY_NAME)
+_V70_ECHO_BAD = {"thank you", "thanks for watching", "you", "bye", "thank you for watching"}
+
+
+def _v70_ranges(ch):
+    o = ord(ch)
+    if 0x0900 <= o <= 0x097F:
+        return "deva"
+    if (0x41 <= o <= 0x5A) or (0x61 <= o <= 0x7A) or (0xC0 <= o <= 0x24F):
+        return "latin"
+    return "other"
+
+
+def _v70_script_share(text):
+    """Share of letters in Devanagari, Latin and any other writing (digits, spaces and punctuation are ignored)."""
+    deva = latin = other = 0
+    for ch in text or "":
+        if not ch.isalpha() and not ("ऀ" <= ch <= "ॿ"):   # Devanagari vowel signs are not 'alpha' in Python
+            continue
+        k = _v70_ranges(ch)
+        if k == "deva":
+            deva += 1
+        elif k == "latin":
+            latin += 1
+        else:
+            other += 1
+    return deva, latin, other
+
+
+def _v70_script_ok(text, langs):
+    deva, latin, other = _v70_script_share(text)
+    tot = deva + latin + other
+    if tot == 0:
+        return True
+    if other / tot > 0.15:            # Bengali, Urdu, Tamil ... letters are not allowed
+        return False
+    if deva and "hi" not in langs:    # Devanagari only when Hindi is allowed
+        return False
+    return True
+
+
+def _v70_lang_code(v):
+    v = str(v or "").strip().lower()
+    if not v:
+        return ""
+    if v in _WH_CODES:
+        return v
+    if v in _V70_NAME2CODE:
+        return _V70_NAME2CODE[v]
+    return v[:2]
+
+
+def _v70_get(obj, key, default=None):
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+def _v70_score(resp):
+    """Average confidence of the segments (higher is better, 0 is perfect). Unknown -> a middling number."""
+    segs = _v70_get(resp, "segments", None) or []
+    vals = []
+    for s in segs:
+        a = _v70_get(s, "avg_logprob", None)
+        if isinstance(a, (int, float)):
+            ns = _v70_get(s, "no_speech_prob", 0) or 0
+            vals.append(float(a) - (0.5 if ns > 0.8 else 0))
+    return (sum(vals) / len(vals)) if vals else -0.6
+
+
+def _v70_clean(text, prompt_used=""):
+    t = (text or "").strip()
+    low = t.lower().strip(" .!?,")
+    if low in _V70_ECHO_BAD:
+        return ""
+    # on silence Whisper sometimes repeats the hint sentence back; drop that
+    for p in _V70_PROMPT.values():
+        pl = p.lower().strip(" .!?,")
+        if low and (low == pl or (len(low) > 20 and low in pl)):
+            return ""
+    return t
+
+
+def _v70_call(raw, filename, model, language, prompt):
+    """One Whisper call. Tries verbose_json (gives language + confidence); falls back to plain json."""
+    base = dict(file=(filename or "voice.webm", raw), model=model, temperature=0, timeout=20.0)
+    if language:
+        base["language"] = language
+    if prompt:
+        base["prompt"] = prompt
+    try:
+        r = client.audio.transcriptions.create(response_format="verbose_json", **base)
+    except Exception as e1:
+        print("voice70 verbose_json failed:", str(e1)[:120])
+        r = client.audio.transcriptions.create(response_format="json", **base)
+    text = _v70_get(r, "text", None)
+    if text is None and isinstance(r, str):
+        text = r
+    return (text or "").strip(), _v70_lang_code(_v70_get(r, "language", "")), _v70_score(r)
+
+
+def _v70_transcribe(raw, filename, hint):
+    langs = list(_V70_ALLOWED)
+    order = ([hint] if hint in langs else []) + [c for c in langs if c != hint]
+    primary = order[0]
+    last = None
+    for model in WHISPER_MODELS:
+        try:
+            # pass 1: let Whisper listen, but start it in the person's language with a Hindi/English hint
+            text, det, sc = _v70_call(raw, filename, model, "", _V70_PROMPT.get(primary, ""))
+            if (det in langs or not det) and _v70_script_ok(text, langs):
+                return _v70_clean(text), det or primary
+            print("voice70: heard %r (%s) -> listening again in %s" % (det, text[:40], "/".join(langs)))
+            # pass 2: Whisper picked another language: listen again forcing each allowed language, keep the best
+            best = None
+            for code in langs:
+                try:
+                    t2, _d2, s2 = _v70_call(raw, filename, model, code, _V70_PROMPT.get(code, ""))
+                except Exception as e2:
+                    last = e2
+                    print("voice70 forced", code, "failed:", str(e2)[:120])
+                    continue
+                if not _v70_script_ok(t2, langs):
+                    continue
+                s2 = s2 + (0.05 if code == primary else 0)
+                if best is None or s2 > best[0]:
+                    best = (s2, t2, code)
+            if best:
+                return _v70_clean(best[1]), best[2]
+            last = RuntimeError("no allowed-language result")
+        except Exception as e:
+            last = e
+            print("voice70", model, "failed:", str(e)[:160])
+    raise last or RuntimeError("transcribe failed")
+
+
+def api_transcribe70():
+    """Voice recording -> text, always Hindi or English."""
+    if denied():
+        return jsonify(error="locked"), 401
+    f = request.files.get("audio")
+    if not f:
+        return jsonify(error="No recording was received."), 400
+    raw = f.read()
+    if len(raw) < 1000:
+        return jsonify(text="")
+    asked = str(request.form.get("lang", "")).strip().lower()[:2]
+    # a language chosen on purpose that is not in the allowed list (e.g. Tamil in the voice-call menu) is respected as before
+    if asked in _WH_CODES and asked not in _V70_ALLOWED:
+        try:
+            for model in WHISPER_MODELS:
+                try:
+                    t, _d, _s = _v70_call(raw, f.filename, model, asked, "")
+                    return jsonify(text=_v70_clean(t), lang=asked)
+                except Exception as e:
+                    print("voice70 chosen-language", model, "failed:", str(e)[:120])
+        except Exception:
+            pass
+        return jsonify(error="Could not turn your voice into text right now. Try again in a minute."), 502
+    try:
+        text, code = _v70_transcribe(raw, f.filename, asked)
+    except Exception as e:
+        print("voice70 transcribe failed:", str(e)[:200])
+        return jsonify(error="Could not turn your voice into text right now. Try again in a minute."), 502
+    deva, latin, _o = _v70_script_share(text)
+    return jsonify(text=text, lang=("hi" if deva > latin else "en"))
+
+
+try:
+    if "api_transcribe" in app.view_functions:
+        app.view_functions["api_transcribe"] = api_transcribe70   # same address, new brain
+        print("Pack 70 ready: voice locked to", "+".join(_V70_ALLOWED))
+    else:
+        print("Pack 70: /api/transcribe route not found, server part skipped")
+except Exception as _e70s:
+    print("Pack 70 server part failed:", _e70s)
+
+
+_V70_JS = r"""
+<script>
+(function(){
+if(window.__oqVoice70)return;window.__oqVoice70=1;
+/* 1) a voice language saved by mistake (Bengali, Urdu ...) goes back to Auto (Hindi or English), once */
+try{
+  if(!localStorage.vcl70){
+    localStorage.vcl70='1';
+    var v=localStorage.vcl;
+    if(v&&v!=='auto'&&v!=='en'&&v!=='hi')localStorage.vcl='auto';
+  }
+}catch(e){}
+/* 2) the browser's own speech listener: only Hindi or English India */
+try{
+  var Native=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(Native&&!Native.__oq70){
+    var d=Object.getOwnPropertyDescriptor(Native.prototype,'lang');
+    var fix=function(v){
+      v=String(v||'').toLowerCase();
+      if(v.indexOf('hi')===0)return 'hi-IN';
+      if(v.indexOf('en')===0)return 'en-IN';
+      var s='';try{s=localStorage.vl||''}catch(e){}
+      return s==='hi-IN'?'hi-IN':'en-IN';
+    };
+    var Wrapped=function(){
+      var r=new Native();
+      if(d&&d.get&&d.set){
+        try{
+          Object.defineProperty(r,'lang',{configurable:true,enumerable:true,
+            get:function(){return d.get.call(r)},
+            set:function(v){d.set.call(r,fix(v))}});
+          d.set.call(r,fix(''));
+        }catch(e){}
+      }
+      return r;
+    };
+    Wrapped.prototype=Native.prototype;Wrapped.__oq70=1;
+    window.SpeechRecognition=Wrapped;window.webkitSpeechRecognition=Wrapped;
+  }
+}catch(e){}
+})();
+</script>
+"""
+try:
+    if "__oqVoice70" not in PAGE:
+        _h70 = PAGE.find("<head>")
+        if _h70 >= 0:
+            PAGE = PAGE[:_h70 + 6] + _V70_JS + PAGE[_h70 + 6:]
+        else:
+            PAGE = _V70_JS + PAGE
+    print("Pack 70 ready: browser listener locked to Hindi / English India, saved wrong voice language reset")
+except Exception as _e70:
+    print("Pack 70 failed:", _e70)
+# ================= END PACK 70 =================
 def _db_why():
     try:
         import psycopg
