@@ -30649,7 +30649,7 @@ try:
                     return _p73jsonify({"error": "empty message"})
                 if len(msgs) > 6:
                        msgs = msgs[-6:]
-            for _mm in msgs[:-1]:
+                for _mm in msgs[:-1]:
                 if len(_mm["content"]) > 1500:
                     _mm["content"] = _mm["content"][:1500] + " ...[shortened]"
                 key = _p73_key()
