@@ -21740,7 +21740,15 @@ const of=window.fetch;
 window.fetch=function(u,o){
   try{if(String(u)==='/agent'&&o&&String(o.method).toUpperCase()==='POST'&&typeof o.body==='string'){
     const b=JSON.parse(o.body);b.research=chk.checked?'auto':'off';o=Object.assign({},o,{body:JSON.stringify(b)})}}catch(e){}
-  return of.call(this,u,o)};
+ var pr=of.call(this,u,o);
+ if(typeof u==="string"&&u.indexOf("/pack73/chat")>-1){pr.then(function(r){r.clone().json().then(function(j){
+  if(!j||!j.sources||!j.sources.length)return;
+  setTimeout(function(){var ms=document.querySelectorAll(".p73r.a .p73m"),m=ms[ms.length-1];if(!m)return;
+   var d=document.createElement("div");d.className="p75src";
+   var l=document.createElement("div");l.textContent="Sources";l.style.cssText="font-weight:700;margin-bottom:4px";d.appendChild(l);
+   j.sources.forEach(function(s,i){var a=document.createElement("a");a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=(i+1)+". "+s.title;d.appendChild(a)});
+   m.appendChild(d)},250)}).catch(function(){})}).catch(function(){})}
+ return pr};
 })();
 </script>
 """
@@ -30723,6 +30731,9 @@ _P75_HTML = r"""
 #p75cam{display:none;position:fixed;inset:0;z-index:99999;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #p75cam video{max-width:96%;max-height:78%}
 #p75cam button{padding:12px 24px;border:0;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
+.p75src{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:12px}
+.p75src a{display:block;color:#9fb0ff;text-decoration:none;margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p75src a:hover{text-decoration:underline}
 </style>
 <div id="p75cam"><video id="p75vid" playsinline muted></video><div style="display:flex;gap:12px"><button id="p75snap" style="background:#7c6cff;color:#fff">Take photo</button><button id="p75cx" style="background:#333;color:#fff">Cancel</button></div></div>
 <input type="file" id="p75file" hidden accept="image/*,.txt,.md,.py,.js,.json,.csv,.html,.css,.java,.c,.cpp,.xml,.log,.sql">
@@ -30795,7 +30806,32 @@ try:
                   "no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.")
     _P75_WHO = r"\bwho\b.{0,25}(made|built|created|developed|trained|owns|own)\b.{0,12}\b(you|u|this)\b|your (creator|developer|maker|owner|founder|boss)|kisne.{0,15}(banaya|bnaya|made|bnai|banai)|tumhe.{0,10}kisne|tera (malik|creator|owner)"
     _P75_MODEL = r"\b(which|what|whose|kaun)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u|use|using)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on|\bwhich (ai|model)\b"
+        def _p75_src(msg):
+        out, seen = [], set()
+        try:
+            for t in (msg.get("executed_tools") or []):
+                for r in ((t.get("search_results") or {}).get("results") or []):
+                    u = str(r.get("url", ""))
+                    if u.startswith("http") and u not in seen:
+                        seen.add(u)
+                        out.append({"title": str(r.get("title") or u)[:80], "url": u})
+        except Exception:
+            pass
+        return out[:5]
 
+    def _p75_live(key, sysmsg, msgs):
+        import datetime as _dt
+        sysmsg = sysmsg + " Today's date is " + _dt.date.today().strftime("%d %B %Y") + ". For questions about current facts, search the web and answer with the latest information."
+        for m in ("groq/compound-mini", "groq/compound"):
+            try:
+                out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key,
+                                {"model": m, "messages": [{"role": "system", "content": sysmsg}] + msgs,
+                                 "temperature": 0.3, "max_tokens": 1200})
+                msg = out["choices"][0]["message"]
+                return msg.get("content") or "", _p75_src(msg)
+            except Exception as e:
+                print("Pack 75 live search failed:", m, e)
+        return None
     def _p75_vision(key, system, msgs, img):
         last = msgs[-1]
         vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
@@ -30837,8 +30873,15 @@ try:
             if img.startswith("data:image/") and len(img) < 5000000:
                 reply = _p75_vision(key, sysmsg, msgs, img)
             else:
-                reply = _p73_call(key, sysmsg, msgs)
-            return _p75j({"reply": reply})
+                reply = None
+                srcs = []
+                if _p75re.search(_P75_LIVE, last):
+                    got = _p75_live(key, sysmsg, msgs)
+                    if got and got[0]:
+                        reply, srcs = got
+                if not reply:
+                    reply = _p73_call(key, sysmsg, msgs)
+            return _p75j({"reply": reply, "sources": locals().get("srcs", [])})
         except Exception as ex:
             print("Pack 75 error:", ex)
             return _p75j({"error": "Something went wrong, please try again."})
