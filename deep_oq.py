@@ -31506,6 +31506,33 @@ try:
 except Exception as _e84:
     print("Pack 84 failed:", _e84)
 # ================= END PACK 84 =================
+# ================= PACK 85 (TEMPORARY DEBUG): shows what the Topic box receives while you type =================
+# Paste BELOW Pack 84, redeploy, type the Hindi sentence in Topic and send me a screenshot. Delete this pack afterwards.
+_P85_HTML = r"""
+<script id="oqp85js">
+(function(){
+var n=0,box=null;
+function line(){ if(!box){box=document.createElement("div");box.id="oqp85box";
+ box.style.cssText="position:fixed;left:8px;right:8px;bottom:70px;z-index:2147483647;background:#000c;color:#0f0;font:12px/1.4 monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap;word-break:break-all";
+ document.body.appendChild(box);} return box;}
+function show(tag,e,t){ n++;
+ line().textContent="#"+n+" "+tag+" type="+(e.inputType||e.type)+" data="+JSON.stringify(e.data==null?"":e.data)+" key="+(e.key||"")+
+  " defaultPrevented="+e.defaultPrevented+"\nlen="+t.value.length+" composing="+(e.isComposing||false)+"\nvalue: "+t.value.slice(-40); }
+document.addEventListener("beforeinput",function(e){var t=e.target; if(t&&t.id==="p6k")show("beforeinput",e,t)},true);
+document.addEventListener("input",function(e){var t=e.target; if(t&&t.id==="p6k")show("input",e,t)},true);
+document.addEventListener("keydown",function(e){var t=e.target; if(t&&t.id==="p6k")show("keydown",e,t)},true);
+document.addEventListener("compositionend",function(e){var t=e.target; if(t&&t.id==="p6k")show("compEnd",e,t)},true);
+})();
+</script>
+"""
+try:
+    _p85e = PAGE.rfind("</body>")
+    if _p85e >= 0 and 'id="oqp85js"' not in PAGE:
+        PAGE = PAGE[:_p85e] + _P85_HTML + PAGE[_p85e:]
+    print("Pack 85 debug ready")
+except Exception as _e85:
+    print("Pack 85 failed:", _e85)
+# ================= END PACK 85 =================
 def _db_why():
     try:
         import psycopg
