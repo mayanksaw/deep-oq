@@ -30832,6 +30832,7 @@ try:
             except Exception as e:
                 print("Pack 75 live search failed:", m, e)
         return None
+    _P75_LIVE = r"\b(who is|who's|current|currently|latest|today|news|price|rate|president|prime minister|pm of|ceo|minister|score|weather|winner|result|2025|2026)\b"
     def _p75_vision(key, system, msgs, img):
         last = msgs[-1]
         vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
