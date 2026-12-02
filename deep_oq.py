@@ -31427,8 +31427,11 @@ try:
         print("Pack 83 ok:", r["provider"], r["model"])
         return r["text"]
 
-    _p77_chat = _p83_chat          # Pack 77 name
-    _p73_call = _p83_chat          # Pack 73/75 name (looked up at call time)
+    def _p83_call(key, system, msgs):   # Pack 73/75 call it with 3 arguments (key first)
+        return _p83_chat(system, msgs)
+
+    _p77_chat = _p83_chat          # Pack 77 name: (system, msgs)
+    _p73_call = _p83_call          # Pack 73/75 name: (key, system, msgs)
 
     # ---- image questions: try the old Groq vision models first, then Gemini vision ----
     _p83_old_vision = globals().get("_p75_vision")
