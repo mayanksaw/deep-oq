@@ -31238,6 +31238,178 @@ try:
 except Exception as _e81:
     print("Pack 81 failed:", _e81)
 # ================= END PACK 81 =================
+# ================= PACK 82: self-healing AI provider chain (fixes 404 / 402 model errors) =================
+# Paste this near the END of your main file (after `app` and after Pack 77). No pip install needed.
+# Render -> Environment: set GROQ_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY / MISTRAL_API_KEY (the ones you have)
+# Optional: GROQ_MODELS, GEMINI_MODELS, OPENROUTER_MODELS, MISTRAL_MODELS (comma list), PACK82_ORDER=groq,gemini,openrouter,mistral
+try:
+    import os as _p82os, json as _p82json, time as _p82t, threading as _p82th
+    import urllib.request as _p82rq, urllib.error as _p82er
+
+    _P82 = {
+        "groq":       {"base": "https://api.groq.com/openai/v1", "keys": ["GROQ_API_KEY"], "env": "GROQ_MODELS",
+                       "prefer": ["llama-3.3-70b", "llama-3.1-70b", "llama-3.1-8b", "llama", "mixtral", "gemma"]},
+        "gemini":     {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+                       "env": "GEMINI_MODELS", "prefer": ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "flash", "gemini"]},
+        "openrouter": {"base": "https://openrouter.ai/api/v1", "keys": ["OPENROUTER_API_KEY"], "env": "OPENROUTER_MODELS",
+                       "prefer": [":free"]},
+        "mistral":    {"base": "https://api.mistral.ai/v1", "keys": ["MISTRAL_API_KEY"], "env": "MISTRAL_MODELS",
+                       "prefer": ["mistral-small-latest", "mistral-small", "mistral-medium", "mistral-large", "open-mistral"]},
+    }
+    _P82_BAD = ("whisper", "guard", "tts", "embed", "moderation", "image", "imagen", "veo", "audio", "transcribe", "rerank", "aqa", "learnlm")
+    _p82_cache, _p82_pdown, _p82_mdown, _p82_lock = {}, {}, {}, _p82th.Lock()
+
+    def _p82_key(p):
+        for n in _P82[p]["keys"]:
+            v = _p82os.environ.get(n, "").strip()
+            if v:
+                return v
+        return ""
+
+    def _p82_order():
+        raw = _p82os.environ.get("PACK82_ORDER", "groq,gemini,openrouter,mistral")
+        return [x.strip().lower() for x in raw.split(",") if x.strip().lower() in _P82]
+
+    def _p82_http(method, url, key, body=None, timeout=45):
+        h = {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "deep-oq-pack82"}
+        d = _p82json.dumps(body).encode() if body is not None else None
+        rq = _p82rq.Request(url, data=d, headers=h, method=method)
+        try:
+            with _p82rq.urlopen(rq, timeout=timeout) as r:
+                raw, st = r.read().decode("utf-8", "replace"), r.status
+        except _p82er.HTTPError as e:
+            raw, st = e.read().decode("utf-8", "replace"), e.code
+        except Exception as e:
+            return 0, str(e)
+        try:
+            return st, _p82json.loads(raw)
+        except Exception:
+            return st, raw
+
+    def _p82_err(x, n=160):
+        if isinstance(x, dict):
+            x = x.get("error", x)
+            if isinstance(x, dict):
+                x = x.get("message") or _p82json.dumps(x)
+        if isinstance(x, list):
+            x = _p82json.dumps(x)
+        return str(x).replace("\n", " ")[:n]
+
+    def _p82_models(p, force=False):
+        now = _p82t.time()
+        c = _p82_cache.get(p)
+        if c and not force and now - c[0] < 600:
+            return c[1]
+        k = _p82_key(p)
+        if not k:
+            return []
+        st, pl = _p82_http("GET", _P82[p]["base"] + "/models", k, timeout=20)
+        if st != 200 or not isinstance(pl, dict):
+            print("Pack 82", p, "cannot list models:", st, _p82_err(pl))
+            return c[1] if c else []
+        ids = []
+        for it in pl.get("data", []):
+            m = it.get("id", "") if isinstance(it, dict) else ""
+            if m.startswith("models/"):
+                m = m[7:]
+            if m and not any(w in m.lower() for w in _P82_BAD):
+                ids.append(m)
+        _p82_cache[p] = (now, ids)
+        return ids
+
+    def _p82_pick(p, n=3):
+        cfg = _P82[p]
+        conf = [m.strip() for m in _p82os.environ.get(cfg["env"], "").split(",") if m.strip()]
+        av = _p82_models(p)
+        picked = [m for m in conf if (not av or m in av)]
+        if not picked:
+            for pref in cfg["prefer"]:
+                for m in av:
+                    if pref in m.lower() and m not in picked:
+                        picked.append(m)
+                if len(picked) >= n:
+                    break
+        now = _p82t.time()
+        return [m for m in picked if _p82_mdown.get((p, m), 0) < now][:n]
+
+    def p82_chat(messages, system=None, temperature=0.7, max_tokens=1024):
+        """Returns {"text","provider","model"}. Raises RuntimeError if every provider fails."""
+        if isinstance(messages, str):
+            messages = [{"role": "user", "content": messages}]
+        if system:
+            messages = [{"role": "system", "content": system}] + list(messages)
+        errs = []
+        for p in _p82_order():
+            k = _p82_key(p)
+            if not k:
+                continue
+            if _p82_pdown.get(p, 0) > _p82t.time():
+                errs.append(p + ": cooling down")
+                continue
+            ms = _p82_pick(p)
+            if not ms:
+                errs.append(p + ": no usable model")
+                continue
+            for m in ms:
+                st, pl = _p82_http("POST", _P82[p]["base"] + "/chat/completions", k,
+                                   {"model": m, "messages": messages, "temperature": temperature, "max_tokens": max_tokens})
+                if st == 200 and isinstance(pl, dict):
+                    try:
+                        tx = pl["choices"][0]["message"]["content"] or ""
+                    except Exception:
+                        tx = ""
+                    if tx.strip():
+                        return {"text": tx, "provider": p, "model": m}
+                    errs.append("%s/%s empty" % (p, m))
+                    continue
+                msg = "%s/%s HTTP %s: %s" % (p, m, st, _p82_err(pl))
+                errs.append(msg)
+                print("Pack 82 error:", msg)
+                if st in (401, 402, 403):
+                    _p82_pdown[p] = _p82t.time() + 600
+                    break
+                if st == 404:
+                    _p82_mdown[(p, m)] = _p82t.time() + 3600
+                    _p82_cache.pop(p, None)
+                    continue
+                if st == 429:
+                    break
+        raise RuntimeError("Pack 82: no provider worked: " + " | ".join(errs))
+
+    def p82_status():
+        out = {}
+        for p in _P82:
+            k = bool(_p82_key(p))
+            out[p] = {"key_set": k, "cooldown_s": max(0, int(_p82_pdown.get(p, 0) - _p82t.time())),
+                      "models_to_try": _p82_pick(p) if k else []}
+        return out
+
+    # ---- routes: GET /pack82/models (health check), POST /pack82/chat {"message": "..."} ----
+    try:
+        from flask import request as _p82req, jsonify as _p82jf
+
+        @app.route("/pack82/models", methods=["GET"])
+        def _p82_route_models():
+            return _p82jf(p82_status())
+
+        @app.route("/pack82/chat", methods=["POST"])
+        def _p82_route_chat():
+            d = _p82req.get_json(silent=True) or {}
+            ms = d.get("messages") or ([{"role": "user", "content": (d.get("message") or "").strip()}] if d.get("message") else None)
+            if not ms:
+                return _p82jf({"error": "send message"}), 400
+            try:
+                r = p82_chat(ms, system=d.get("system"))
+                return _p82jf({"reply": r["text"], "provider": r["provider"], "model": r["model"]})
+            except Exception as e:
+                return _p82jf({"error": str(e)}), 502
+    except Exception as _e82r:
+        print("Pack 82 routes skipped:", _e82r)
+
+    print("Pack 82 ready:", {p: bool(_p82_key(p)) for p in _P82})
+except Exception as _e82:
+    print("Pack 82 failed:", _e82)
+# ================= END PACK 82 =================
 def _db_why():
     try:
         import psycopg
