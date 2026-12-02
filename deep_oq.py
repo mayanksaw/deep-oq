@@ -31576,7 +31576,757 @@ try:
 except Exception as _e86:
     print("Pack 86 failed:", _e86)
 # ================= END PACK 86 =================
+# ================= PACK 87: live data with NO key (weather, time, crypto, dollar rate, news) =================
+# Paste BELOW Pack 86. No new key needed. It works even if TAVILY_API_KEY is not set.
+# What it does: when a question needs live info, it first fetches real data from free public APIs
+# (Open-Meteo weather, CoinGecko, open.er-api, Google News RSS), then ALSO adds Tavily web results
+# if Pack 86 search is available, then asks your working Pack 82 model chain to answer from that data.
+# Fixes: "आज का मौसम कैसा है दिल्ली में" -> real temperature, humidity, rain chance (not "I can't see real-time").
+try:
+    import re as _p87re, json as _p87json, urllib.request as _p87url, urllib.parse as _p87parse
+    import xml.etree.ElementTree as _p87ET
+    import datetime as _p87dt
 
+    # 1) more trigger words (Hindi written without \b, same trick as Pack 86)
+    _P87_EXTRA = ("तापमान|गर्मी|ठंड|बारिश|बिटकॉइन|बिटकोइन|डॉलर|रुपया|यूरो|समय|तारीख|टाइम|कितने बजे|"
+                  "temperature|temp|weather|forecast|bitcoin|btc|ethereum|dollar|usd|exchange rate|time now|"
+                  "what time|today's date|latest news|headlines")
+    if isinstance(globals().get("_P75_LIVE"), str) and "बिटकॉइन" not in _P75_LIVE:
+        _P75_LIVE = _P75_LIVE + "|(" + _P87_EXTRA + ")"
+
+    _P87_CODES = {0: "clear sky", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog",
+                  51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 61: "light rain", 63: "rain",
+                  65: "heavy rain", 71: "light snow", 73: "snow", 75: "heavy snow", 80: "rain showers",
+                  81: "rain showers", 82: "violent rain showers", 95: "thunderstorm", 96: "thunderstorm with hail",
+                  99: "thunderstorm with hail"}
+    _P87_CITIES = {"दिल्ली": "Delhi", "मुंबई": "Mumbai", "कानपुर": "Kanpur", "लखनऊ": "Lucknow", "पटना": "Patna",
+                   "कोलकाता": "Kolkata", "चेन्नई": "Chennai", "बेंगलुरु": "Bengaluru", "हैदराबाद": "Hyderabad",
+                   "जयपुर": "Jaipur", "भोपाल": "Bhopal", "रांची": "Ranchi", "वाराणसी": "Varanasi",
+                   "प्रयागराज": "Prayagraj", "आगरा": "Agra", "पुणे": "Pune", "अहमदाबाद": "Ahmedabad",
+                   "चंडीगढ़": "Chandigarh", "नोएडा": "Noida", "गाज़ियाबाद": "Ghaziabad", "इंदौर": "Indore",
+                   "नागपुर": "Nagpur", "सूरत": "Surat", "गोरखपुर": "Gorakhpur", "मेरठ": "Meerut"}
+    _P87_SKIP = {"आज", "अभी", "यहाँ", "यहां", "मौसम", "तापमान", "कैसा", "कैसी", "क्या", "कल", "अब", "आजकल"}
+    _P87_COINS = {"bitcoin": "bitcoin", "btc": "bitcoin", "बिटकॉइन": "bitcoin", "बिटकोइन": "bitcoin",
+                  "ethereum": "ethereum", "eth": "ethereum", "dogecoin": "dogecoin", "solana": "solana"}
+
+    def _p87_get(url, params=None, raw=False):
+        if params:
+            url = url + "?" + _p87parse.urlencode(params)
+        req = _p87url.Request(url, headers={"User-Agent": "DeepOQ/1.0"})
+        with _p87url.urlopen(req, timeout=8) as r:
+            data = r.read()
+        return data if raw else _p87json.loads(data.decode("utf-8"))
+
+    def _p87_has(text, words):
+        # short English words must match as a whole word; longer ones may have a suffix (headline -> headlines)
+        t = text.lower()
+        for w in words:
+            w = w.lower()
+            if w.isascii() and w.replace(" ", "").isalnum():
+                pat = r"(?<![a-z0-9])" + _p87re.escape(w) + (r"(?![a-z0-9])" if len(w) <= 4 else "")
+                if _p87re.search(pat, t):
+                    return True
+            elif w in t:
+                return True
+        return False
+
+    def _p87_city(text):
+        m = _p87re.search(r"\b(?:in|at|of|for)\s+([A-Za-z][A-Za-z\s]{1,30}?)(?:\s+(?:today|now|tomorrow|weather|temperature)|[?.!,]|$)", text, _p87re.I)
+        if m:
+            return m.group(1).strip()
+        m = _p87re.search(r"([A-Za-z]+)\s+(?:ka|ki|ke|mein|me)\s+(?:mausam|weather|temperature|temp)", text, _p87re.I)
+        if m:
+            return m.group(1)
+        m = _p87re.search(r"([A-Za-z]+)\s+(?:mein|me)\s+(?:mausam|weather|temperature|temp)", text, _p87re.I)
+        if m:
+            return m.group(1)
+        for m in _p87re.finditer(r"([ऀ-ॿ]+)\s+(?:में|मे|का|की|के)(?=\s|$|[?.!,])", text):
+            if m.group(1) not in _P87_SKIP:
+                return _P87_CITIES.get(m.group(1), m.group(1))
+        return "Delhi"
+
+    def _p87_weather(city):
+        g = _p87_get("https://geocoding-api.open-meteo.com/v1/search",
+                     {"name": city, "count": 1, "language": "en", "format": "json"})
+        if not g.get("results"):
+            return "Weather: could not find a place called '" + city + "'."
+        p = g["results"][0]
+        w = _p87_get("https://api.open-meteo.com/v1/forecast", {
+            "latitude": p["latitude"], "longitude": p["longitude"],
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "timezone": "auto", "forecast_days": 1})
+        c, d = w["current"], w["daily"]
+        return ("Weather in %s, %s (as of %s local): %s C (feels like %s C), %s, humidity %s%%, wind %s km/h. "
+                "Today: high %s C, low %s C, chance of rain %s%%." % (
+                    p["name"], p.get("admin1", p.get("country", "")), c["time"], c["temperature_2m"],
+                    c["apparent_temperature"], _P87_CODES.get(c["weather_code"], "unknown"),
+                    c["relative_humidity_2m"], c["wind_speed_10m"], d["temperature_2m_max"][0],
+                    d["temperature_2m_min"][0], d["precipitation_probability_max"][0]))
+
+    def _p87_time():
+        ist = _p87dt.datetime.now(_p87dt.timezone(_p87dt.timedelta(hours=5, minutes=30)))
+        return "Current date and time in India (IST): " + ist.strftime("%A, %d %B %Y, %I:%M %p") + "."
+
+    def _p87_crypto(coin):
+        r = _p87_get("https://api.coingecko.com/api/v3/simple/price",
+                     {"ids": coin, "vs_currencies": "usd,inr", "include_24hr_change": "true"})[coin]
+        return "%s price: $%s / Rs %s (24h change %.2f%%)." % (coin.title(), format(r["usd"], ","), format(r["inr"], ","), r["usd_24h_change"])
+
+    def _p87_currency():
+        r = _p87_get("https://open.er-api.com/v6/latest/USD")["rates"]
+        return "Exchange rates: 1 USD = Rs %.2f; 1 EUR = Rs %.2f; 1 GBP = Rs %.2f." % (
+            r["INR"], r["INR"] / r["EUR"], r["INR"] / r["GBP"])
+
+    def _p87_news(hindi):
+        url = ("https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi" if hindi
+               else "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en")
+        root = _p87ET.fromstring(_p87_get(url, raw=True))
+        titles = [i.findtext("title") for i in root.iter("item")][:6]
+        return "Latest headlines:\n" + "\n".join("- " + t for t in titles)
+
+    def _p87_context(q):
+        jobs = []
+        if _p87_has(q, ["weather", "temperature", "temp", "rain", "forecast", "mausam", "मौसम", "तापमान", "बारिश", "गर्मी", "ठंड"]):
+            jobs.append(lambda: _p87_weather(_p87_city(q)))
+        if _p87_has(q, ["time", "date", "समय", "तारीख", "टाइम", "कितने बजे", "आज की"]):
+            jobs.append(_p87_time)
+        for k, coin in _P87_COINS.items():
+            if (_p87re.search(r"(?<![a-z0-9])" + _p87re.escape(k) + r"(?![a-z0-9])", q.lower()) if k.isascii() else k in q.lower()):
+                jobs.append(lambda c=coin: _p87_crypto(c))
+                break
+        if _p87_has(q, ["dollar", "usd", "euro", "exchange rate", "डॉलर", "रुपया", "यूरो"]):
+            jobs.append(_p87_currency)
+        if _p87_has(q, ["news", "headline", "खबर", "ख़बर", "समाचार", "न्यूज़", "न्यूज"]):
+            hindi = bool(_p87re.search(r"[ऀ-ॿ]", q))
+            jobs.append(lambda: _p87_news(hindi))
+        out = []
+        for j in jobs:
+            try:
+                out.append(j())
+            except Exception as e:
+                out.append("(a live lookup failed: " + type(e).__name__ + ")")
+        return "\n".join(out)
+
+    # 2) live answer = direct live data + Tavily web results (if any) + working Pack 82 model chain
+    def _p87_live(key, sysmsg, msgs):
+        q = msgs[-1]["content"]
+        if not isinstance(q, str):
+            q = str(q)
+        direct = _p87_context(q)
+        web = ""
+        srch = globals().get("_p73_search")
+        if srch:
+            try:
+                web = srch(q) or ""
+            except Exception:
+                web = ""
+        if not direct and not web:
+            return None
+        today = _p87dt.date.today().strftime("%d %B %Y")
+        system = (sysmsg + " Today's date is " + today + ". Below is LIVE data fetched a moment ago. "
+                  "It is newer than your memory, so trust it over what you remember. Give the real numbers. "
+                  "If it does not answer the question, say so honestly. Answer in the same language as the user.\n"
+                  + ("LIVE DATA:\n" + direct + "\n" if direct else "")
+                  + ("Web results:\n" + web if web else ""))
+        text = _p73_call(key, system, msgs)
+        return text, []
+
+    _p75_live = _p87_live
+    print("Pack 87 ready: live weather, time, crypto, currency, news (no key needed)")
+except Exception as _e87:
+    print("Pack 87 failed:", _e87)
+# ================= END PACK 87 =================
+# ================= PACK 88: even more live data (AQI, forecast, sunrise, Sensex/Nifty, stocks, gold, earthquakes) =================
+# Paste BELOW Pack 87. No key needed. It plugs into Pack 87, so weather/time/crypto/news keep working.
+# Adds: air quality (AQI), tomorrow / 7-day forecast, sunrise & sunset, Sensex & Nifty,
+#       any stock price (Reliance, TCS, Tesla...), gold & silver rate, recent earthquakes.
+try:
+    # 1) more trigger words so these questions go to the live path
+    _P88_EXTRA = ("aqi|air quality|pollution|प्रदूषण|वायु गुणवत्ता|हवा कैसी|एक्यूआई|कल का|कल मौसम|हफ्ते|सप्ताह|"
+                  "tomorrow|7 day|7-day|week forecast|sunrise|sunset|सूर्योदय|सूर्यास्त|"
+                  "sensex|nifty|सेंसेक्स|निफ्टी|share price|stock price|price of|stock|शेयर|"
+                  "gold|silver|सोना|सोने|चांदी|earthquake|भूकंप")
+    if isinstance(globals().get("_P75_LIVE"), str) and "सेंसेक्स" not in _P75_LIVE:
+        _P75_LIVE = _P75_LIVE + "|(" + _P88_EXTRA + ")"
+
+    def _p88_geo(city):
+        g = _p87_get("https://geocoding-api.open-meteo.com/v1/search",
+                     {"name": city, "count": 1, "language": "en", "format": "json"})
+        if not g.get("results"):
+            return None
+        return g["results"][0]
+
+    def _p88_aqi(city):
+        p = _p88_geo(city)
+        if not p:
+            return "AQI: could not find a place called '" + city + "'."
+        a = _p87_get("https://air-quality-api.open-meteo.com/v1/air-quality", {
+            "latitude": p["latitude"], "longitude": p["longitude"],
+            "current": "us_aqi,pm2_5,pm10", "timezone": "auto"})["current"]
+        v = a.get("us_aqi")
+        if v is None:
+            level = "unknown"
+        else:
+            level = ("good" if v <= 50 else "moderate" if v <= 100 else "unhealthy for sensitive groups" if v <= 150
+                     else "unhealthy" if v <= 200 else "very unhealthy" if v <= 300 else "hazardous")
+        return "Air quality in %s (as of %s local): US AQI %s (%s), PM2.5 %s ug/m3, PM10 %s ug/m3." % (
+            p["name"], a["time"], v, level, a.get("pm2_5"), a.get("pm10"))
+
+    def _p88_forecast(city, days):
+        p = _p88_geo(city)
+        if not p:
+            return "Forecast: could not find a place called '" + city + "'."
+        d = _p87_get("https://api.open-meteo.com/v1/forecast", {
+            "latitude": p["latitude"], "longitude": p["longitude"],
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "timezone": "auto", "forecast_days": days})["daily"]
+        rows = []
+        for i in range(len(d["time"])):
+            rows.append("%s: %s, high %s C, low %s C, rain chance %s%%" % (
+                d["time"][i], _P87_CODES.get(d["weather_code"][i], "unknown"), d["temperature_2m_max"][i],
+                d["temperature_2m_min"][i], d["precipitation_probability_max"][i]))
+        return "Forecast for %s:\n%s" % (p["name"], "\n".join(rows))
+
+    def _p88_sun(city):
+        p = _p88_geo(city)
+        if not p:
+            return "Sun times: could not find a place called '" + city + "'."
+        d = _p87_get("https://api.open-meteo.com/v1/forecast", {
+            "latitude": p["latitude"], "longitude": p["longitude"],
+            "daily": "sunrise,sunset", "timezone": "auto", "forecast_days": 1})["daily"]
+        return "In %s today: sunrise %s, sunset %s (local time)." % (
+            p["name"], d["sunrise"][0][-5:], d["sunset"][0][-5:])
+
+    def _p88_quote(symbol):
+        r = _p87_get("https://query1.finance.yahoo.com/v8/finance/chart/" + _p87parse.quote(symbol),
+                     {"interval": "1d", "range": "5d"})["chart"]["result"][0]["meta"]
+        price = r["regularMarketPrice"]
+        prev = r.get("chartPreviousClose") or r.get("previousClose")
+        ch = ("" if not prev else " (%+.2f%% vs previous close)" % ((price - prev) / prev * 100))
+        return price, r.get("currency", ""), ch, r.get("shortName") or r.get("symbol", symbol)
+
+    def _p88_indices():
+        out = []
+        for sym, name in (("^BSESN", "Sensex"), ("^NSEI", "Nifty 50")):
+            try:
+                price, cur, ch, _n = _p88_quote(sym)
+                out.append("%s: %s%s" % (name, format(round(price, 2), ","), ch))
+            except Exception:
+                out.append(name + ": lookup failed")
+        return "Indian market (latest data, may be delayed): " + "; ".join(out) + "."
+
+    def _p88_stock(text):
+        m = (_p87re.search(r"(?:price of|stock price of|share price of|quote for)\s+([A-Za-z0-9&\.\- ]{2,30}?)(?:\s+(?:today|now|stock|share)|[?.!,]|$)", text, _p87re.I)
+             or _p87re.search(r"([A-Za-z0-9&\.\-]{2,20})\s+(?:share|stock)\s+price", text, _p87re.I)
+             or _p87re.search(r"([\u0900-\u097FA-Za-z]{2,20})\s+(?:का|की)\s+शेयर", text))
+        if not m:
+            return None
+        name = m.group(1).strip()
+        s = _p87_get("https://query1.finance.yahoo.com/v1/finance/search",
+                     {"q": name, "quotesCount": 6, "newsCount": 0})
+        quotes = [q for q in s.get("quotes", []) if q.get("quoteType") in ("EQUITY", "ETF")]
+        if not quotes:
+            return "Stock: could not find '" + name + "'."
+        pick = next((q for q in quotes if str(q.get("symbol", "")).endswith(".NS")), quotes[0])
+        price, cur, ch, nm = _p88_quote(pick["symbol"])
+        return "%s (%s): %s %s%s (latest data, may be delayed)." % (nm, pick["symbol"], round(price, 2), cur, ch)
+
+    def _p88_gold():
+        usdinr = _p88_quote("USDINR=X")[0]
+        out = []
+        for sym, name, grams in (("GC=F", "Gold", 10), ("SI=F", "Silver", 1000)):
+            usd_oz = _p88_quote(sym)[0]
+            inr = usd_oz * usdinr / 31.1035 * grams
+            out.append("%s: $%s/oz international = about Rs %s per %s g" % (
+                name, format(round(usd_oz, 2), ","), format(round(inr), ","), grams))
+        return ("; ".join(out) + ". This is the international rate converted to rupees; the real shop price in India "
+                "is higher because of import duty, GST and making charges.")
+
+    def _p88_quakes():
+        f = _p87_get("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")["features"][:5]
+        if not f:
+            return "No earthquakes of magnitude 4.5 or more in the last 24 hours (USGS)."
+        rows = ["- M%s, %s" % (x["properties"]["mag"], x["properties"]["place"]) for x in f]
+        return "Recent earthquakes (magnitude 4.5+, last 24h, USGS):\n" + "\n".join(rows)
+
+    # 2) plug into Pack 87: run the old context, then add the new live data
+    if getattr(_p87_context, "_p88", False):
+        raise RuntimeError("Pack 88 is already pasted once; remove the duplicate")
+
+    def _p87_context(q, _old=_p87_context):
+        base = _old(q)
+        jobs = []
+        city = _p87_city(q)
+        if _p87_has(q, ["aqi", "air quality", "pollution", "प्रदूषण", "वायु गुणवत्ता", "एक्यूआई", "हवा कैसी"]):
+            jobs.append(lambda: _p88_aqi(city))
+        if _p87_has(q, ["tomorrow", "कल", "7 day", "7-day", "week forecast", "हफ्ते", "सप्ताह"]) and \
+                _p87_has(q, ["weather", "mausam", "मौसम", "forecast", "temperature", "तापमान", "बारिश", "rain"]):
+            days = 7 if _p87_has(q, ["7 day", "7-day", "week", "हफ्ते", "सप्ताह"]) else 2
+            jobs.append(lambda: _p88_forecast(city, days))
+        if _p87_has(q, ["sunrise", "sunset", "सूर्योदय", "सूर्यास्त"]):
+            jobs.append(lambda: _p88_sun(city))
+        if _p87_has(q, ["sensex", "nifty", "सेंसेक्स", "निफ्टी"]):
+            jobs.append(_p88_indices)
+        elif _p87_has(q, ["share price", "stock price", "price of", "stock", "शेयर"]):
+            jobs.append(lambda: _p88_stock(q))
+        if _p87_has(q, ["gold", "silver", "सोना", "सोने", "चांदी"]):
+            jobs.append(_p88_gold)
+        if _p87_has(q, ["earthquake", "भूकंप"]):
+            jobs.append(_p88_quakes)
+        extra = []
+        for j in jobs:
+            try:
+                r = j()
+                if r:
+                    extra.append(r)
+            except Exception as e:
+                extra.append("(a live lookup failed: " + type(e).__name__ + ")")
+        return "\n".join([x for x in [base] + extra if x])
+
+    _p87_context._p88 = True
+    print("Pack 88 ready: AQI, forecast, sunrise/sunset, Sensex/Nifty, stocks, gold/silver, earthquakes")
+except Exception as _e88:
+    print("Pack 88 failed:", _e88)
+# ================= END PACK 88 =================
+# ================= PACK 89: 150+ live items (46 crypto coins, 35 currencies, 30 markets/commodities, world clocks, news topics, sports scores...) =================
+# Paste BELOW Pack 88 (it needs Pack 87; Pack 88 is optional). No key needed.
+# Everything is table driven: to add a new coin / currency / market / city, add ONE line to a table below.
+try:
+    import math as _p89math
+
+    # ---------- tables: "id|alias|alias..." ----------
+    _P89_COINS = """tether|tether|usdt
+binancecoin|bnb|binance coin
+ripple|xrp|ripple
+usd-coin|usdc|usd coin
+cardano|cardano|ada
+tron|tron|trx
+avalanche-2|avalanche|avax
+shiba-inu|shiba|shib|shiba inu
+polkadot|polkadot
+chainlink|chainlink
+matic-network|polygon|matic
+litecoin|litecoin|ltc
+bitcoin-cash|bitcoin cash|bch
+near|near protocol
+uniswap|uniswap
+stellar|stellar|xlm
+monero|monero|xmr
+cosmos|cosmos|atom
+ethereum-classic|ethereum classic
+filecoin|filecoin
+aptos|aptos
+arbitrum|arbitrum
+optimism|optimism
+pepe|pepe
+the-open-network|toncoin
+sui|sui coin
+internet-computer|internet computer
+hedera-hashgraph|hedera|hbar
+vechain|vechain
+algorand|algorand
+aave|aave
+maker|maker|mkr
+the-graph|the graph
+fantom|fantom
+tezos|tezos
+eos|eos
+decentraland|decentraland
+the-sandbox|sandbox coin
+axie-infinity|axie infinity
+gala|gala
+pancakeswap-token|pancakeswap
+dash|dash coin
+zcash|zcash
+neo|neo coin
+kaspa|kaspa
+bonk|bonk
+floki|floki
+render-token|render
+injective-protocol|injective
+dogecoin|doge|डोजकॉइन
+solana|सोलाना
+ethereum|ईथेरियम"""
+
+    _P89_CUR = """AED|UAE Dirham|dirham|दिरहम
+SAR|Saudi Riyal|riyal|रियाल
+JPY|Japanese Yen|yen|येन
+CAD|Canadian Dollar|canadian dollar|कनाडाई डॉलर
+AUD|Australian Dollar|australian dollar|ऑस्ट्रेलियाई डॉलर
+CHF|Swiss Franc|franc|swiss franc
+CNY|Chinese Yuan|yuan|युआन
+SGD|Singapore Dollar|singapore dollar
+NZD|New Zealand Dollar|nz dollar
+ZAR|South African Rand|south african rand
+RUB|Russian Ruble|ruble|रूबल
+BRL|Brazilian Real|brazilian real
+KRW|South Korean Won|korean won
+THB|Thai Baht|baht
+MYR|Malaysian Ringgit|ringgit
+IDR|Indonesian Rupiah|rupiah
+PKR|Pakistani Rupee|pakistani rupee|पाकिस्तानी रुपया
+BDT|Bangladeshi Taka|taka
+LKR|Sri Lankan Rupee|sri lankan rupee
+NPR|Nepali Rupee|nepali rupee
+HKD|Hong Kong Dollar|hk dollar
+SEK|Swedish Krona|krona
+NOK|Norwegian Krone|krone
+DKK|Danish Krone
+TRY|Turkish Lira|lira|turkish lira
+MXN|Mexican Peso|peso
+EGP|Egyptian Pound|egyptian pound
+KWD|Kuwaiti Dinar|dinar|kuwaiti dinar|दीनार
+QAR|Qatari Riyal|qatari riyal
+OMR|Omani Rial|omani rial
+BHD|Bahraini Dinar|bahraini dinar
+PLN|Polish Zloty|zloty
+CZK|Czech Koruna|koruna
+ILS|Israeli Shekel|shekel
+AFN|Afghan Afghani|afghani
+USD|US Dollar|dollar|डॉलर|usd
+EUR|Euro|euro|यूरो|eur
+GBP|British Pound|pound|पाउंड|gbp
+INR|Indian Rupee|rupee|rupees|rupaye|रुपये|रुपया|रुपए|inr"""
+
+    _P89_MKT = """^DJI|Dow Jones|dow jones|डाउ जोन्स
+^IXIC|Nasdaq|nasdaq|नैस्डैक
+^GSPC|S&P 500|s&p 500|s&p500
+^RUT|Russell 2000|russell 2000
+^VIX|VIX (US fear index)|us vix
+^FTSE|FTSE 100|ftse
+^GDAXI|DAX|dax index
+^FCHI|CAC 40|cac 40
+^N225|Nikkei 225|nikkei|निक्केई
+^HSI|Hang Seng|hang seng
+^SSEC|Shanghai Composite|shanghai composite
+^KS11|KOSPI|kospi
+^NSEBANK|Bank Nifty|bank nifty|बैंक निफ्टी
+^CNXIT|Nifty IT|nifty it
+^INDIAVIX|India VIX|india vix
+^TNX|US 10-year yield|10 year yield|10-year yield
+DX-Y.NYB|US Dollar Index|dollar index
+CL=F|Crude Oil (WTI)|crude oil|wti|कच्चा तेल|क्रूड
+BZ=F|Brent Crude|brent
+NG=F|Natural Gas|natural gas|नेचुरल गैस
+HG=F|Copper|copper|तांबा
+PL=F|Platinum|platinum|प्लेटिनम
+PA=F|Palladium|palladium
+ZW=F|Wheat|wheat price|गेहूं का भाव
+ZC=F|Corn|corn price
+ZS=F|Soybeans|soybean|सोयाबीन
+CT=F|Cotton|cotton price|कपास
+SB=F|Sugar|sugar price|चीनी का भाव
+KC=F|Coffee|coffee price
+CC=F|Cocoa|cocoa
+BTC-USD|Bitcoin (Yahoo)|bitcoin yahoo"""
+
+    _P89_TZ = """America/New_York|New York|new york|न्यूयॉर्क
+America/Los_Angeles|Los Angeles|los angeles
+America/Chicago|Chicago|chicago
+America/Toronto|Toronto|toronto
+America/Mexico_City|Mexico City|mexico city
+America/Sao_Paulo|Sao Paulo|sao paulo
+America/New_York|Washington|washington
+Europe/London|London|london|लंदन
+Europe/Paris|Paris|paris|पेरिस
+Europe/Berlin|Berlin|berlin
+Europe/Rome|Rome|rome
+Europe/Madrid|Madrid|madrid
+Europe/Amsterdam|Amsterdam|amsterdam
+Europe/Moscow|Moscow|moscow|मॉस्को
+Europe/Istanbul|Istanbul|istanbul
+Asia/Dubai|Dubai|dubai|दुबई
+Asia/Riyadh|Riyadh|riyadh
+Asia/Qatar|Doha|doha
+Asia/Karachi|Karachi|karachi|कराची
+Asia/Dhaka|Dhaka|dhaka|ढाका
+Asia/Kathmandu|Kathmandu|kathmandu|काठमांडू
+Asia/Colombo|Colombo|colombo
+Asia/Bangkok|Bangkok|bangkok
+Asia/Singapore|Singapore|singapore|सिंगापुर
+Asia/Hong_Kong|Hong Kong|hong kong
+Asia/Shanghai|Beijing|beijing|china time|बीजिंग
+Asia/Seoul|Seoul|seoul
+Asia/Tokyo|Tokyo|tokyo|japan time|टोक्यो
+Australia/Sydney|Sydney|sydney
+Pacific/Auckland|Auckland|auckland
+Africa/Cairo|Cairo|cairo
+Africa/Johannesburg|Johannesburg|johannesburg
+Africa/Lagos|Lagos|lagos
+Asia/Kolkata|India|india time|भारत का समय"""
+
+    _P89_TOPICS = """WORLD|world news|दुनिया की खबर|अंतरराष्ट्रीय|international news
+NATION|india news|देश की खबर|भारत की खबर
+BUSINESS|business news|बिज़नेस|व्यापार|economy news
+TECHNOLOGY|tech news|technology news|टेक न्यूज़|टेक्नोलॉजी
+ENTERTAINMENT|entertainment news|bollywood|बॉलीवुड|मनोरंजन
+SPORTS|sports news|खेल समाचार|खेल की खबर
+SCIENCE|science news|विज्ञान
+HEALTH|health news|स्वास्थ्य समाचार"""
+
+    def _p89_parse(spec):
+        """spec -> (alias->id dict, id->first alias label dict)"""
+        al, lab = {}, {}
+        for line in spec.strip().split("\n"):
+            parts = line.split("|")
+            ident = parts[0]
+            names = parts[1:]
+            lab.setdefault(ident, names[0] if names else ident)
+            for a in names:
+                al[a.lower()] = ident
+            if ident not in lab:
+                lab[ident] = ident
+        return al, lab
+
+    _p89_coin_al, _p89_coin_lab = _p89_parse(_P89_COINS)
+    _p89_cur_al, _p89_cur_lab = _p89_parse(_P89_CUR)
+    for _c in list(_p89_cur_lab):
+        if _c != "TRY":
+            _p89_cur_al[_c.lower()] = _c
+    _p89_mkt_al, _p89_mkt_lab = _p89_parse(_P89_MKT)
+    _p89_tz_al, _p89_tz_lab = _p89_parse(_P89_TZ)
+    _p89_top_al, _p89_top_lab = _p89_parse(_P89_TOPICS)
+
+    def _p89_find(text, alias_map, limit=5):
+        t = text.lower()
+        found = []
+        for k in sorted(alias_map, key=len, reverse=True):   # longest alias first
+            if k.isascii():
+                hit = _p87re.search(r"(?<![a-z0-9])" + _p87re.escape(k) + r"(?![a-z0-9])", t)
+            else:
+                hit = k in t
+            if hit and alias_map[k] not in found:
+                found.append(alias_map[k])
+                t = t.replace(k, " ", 1)
+        return found[:limit]
+
+    # ---------- trigger words ----------
+    _p89_all = set()
+    for _al in (_p89_coin_al, _p89_mkt_al, _p89_top_al):
+        for _k in _al:
+            if len(_k) >= 4:
+                _p89_all.add(_k)
+    for _k in _p89_cur_al:
+        if len(_k) >= 4 and _k not in ("rupee", "rupees"):
+            _p89_all.add(_k)
+    for _k in _p89_tz_al:
+        if len(_k) >= 5:
+            _p89_all.add(_k)
+    _P89_GENERIC = ["crypto", "coin price", "क्रिप्टो", "fear and greed", "market cap", "dominance", "space station",
+                    "holiday", "छुट्टी", "त्योहार", "uv index", "moon phase", "चांद", "चाँद", "चंद्रमा", "score",
+                    "स्कोर", "cricket", "क्रिकेट", "आईपीएल", "ipl", "hacker news", "convert", "कन्वर्ट", "top coins",
+                    "time in", "का समय", "news about", "news on", "की खबर"]
+    _P89_TRIG = "|".join(_p87re.escape(x) for x in sorted(_p89_all | set(_P89_GENERIC), key=len, reverse=True))
+    if isinstance(globals().get("_P75_LIVE"), str) and _P89_TRIG[:40] not in _P75_LIVE:
+        _P75_LIVE = _P75_LIVE + "|(" + _P89_TRIG + ")"
+
+    # ---------- fetchers ----------
+    def _p89_crypto(ids):
+        r = _p87_get("https://api.coingecko.com/api/v3/simple/price",
+                     {"ids": ",".join(ids), "vs_currencies": "usd,inr", "include_24hr_change": "true"})
+        out = []
+        for i in ids:
+            if i in r:
+                x = r[i]
+                nm = _p89_coin_lab.get(i, i)
+                out.append("%s: $%s / Rs %s (24h %+.2f%%)" % (
+                    nm.upper() if len(nm) <= 4 else nm.title(), format(x["usd"], ",.6g"), format(x["inr"], ",.6g"),
+                    x.get("usd_24h_change") or 0))
+        return "Crypto prices: " + "; ".join(out) + "." if out else None
+
+    def _p89_rates():
+        return _p87_get("https://open.er-api.com/v6/latest/USD")["rates"]
+
+    def _p89_currency(text, codes):
+        rates = _p89_rates()
+        # "100 dollar in rupees"
+        m = _p87re.search(r"(\d[\d,]*\.?\d*)\s*([A-Za-z\u0900-\u097F ]{2,25}?)\s+(?:in|to|into|को|में)\s+([A-Za-z\u0900-\u097F ]{2,25})", text)
+        if m:
+            a = _p89_find(m.group(2), _p89_cur_al, 1)
+            b = _p89_find(m.group(3), _p89_cur_al, 1)
+            if a and b and a[0] in rates and b[0] in rates:
+                amt = float(m.group(1).replace(",", ""))
+                val = amt / rates[a[0]] * rates[b[0]]
+                return "Conversion: %s %s = %s %s (live rate)." % (m.group(1), a[0], format(round(val, 2), ","), b[0])
+        out = []
+        for c in codes:
+            if c in ("INR", "USD", "EUR", "GBP") or c not in rates:
+                continue
+            out.append("1 %s (%s) = Rs %.2f" % (c, _p89_cur_lab.get(c, c), rates["INR"] / rates[c]))
+        return "Exchange rates: " + "; ".join(out) + "." if out else None
+
+    def _p89_market(sym):
+        price, cur, ch, nm = _p88_quote(sym) if "_p88_quote" in globals() else _p89_quote(sym)
+        return "%s: %s %s%s" % (_p89_mkt_lab.get(sym, nm), format(round(price, 2), ","), cur, ch)
+
+    def _p89_quote(symbol):
+        r = _p87_get("https://query1.finance.yahoo.com/v8/finance/chart/" + _p87parse.quote(symbol),
+                     {"interval": "1d", "range": "5d"})["chart"]["result"][0]["meta"]
+        price = r["regularMarketPrice"]
+        prev = r.get("chartPreviousClose") or r.get("previousClose")
+        ch = "" if not prev else " (%+.2f%% vs previous close)" % ((price - prev) / prev * 100)
+        return price, r.get("currency", ""), ch, r.get("shortName") or symbol
+
+    def _p89_time_in(tz):
+        now = _p87dt.datetime.now(__import__("zoneinfo").ZoneInfo(tz))
+        return "Time in %s: %s." % (_p89_tz_lab.get(tz, tz), now.strftime("%A, %d %B %Y, %I:%M %p (UTC%z)"))
+
+    def _p89_rss(url, n=5):
+        root = _p87ET.fromstring(_p87_get(url, raw=True))
+        return [i.findtext("title") for i in root.iter("item")][:n]
+
+    def _p89_news_topic(topic, hindi):
+        hl = "hl=hi&gl=IN&ceid=IN:hi" if hindi else "hl=en-IN&gl=IN&ceid=IN:en"
+        t = _p89_rss("https://news.google.com/rss/headlines/section/topic/%s?%s" % (topic, hl))
+        return "Latest %s headlines:\n%s" % (topic.title(), "\n".join("- " + x for x in t))
+
+    def _p89_news_search(query, hindi, label):
+        hl = "hl=hi&gl=IN&ceid=IN:hi" if hindi else "hl=en-IN&gl=IN&ceid=IN:en"
+        t = _p89_rss("https://news.google.com/rss/search?q=%s&%s" % (_p87parse.quote(query), hl))
+        return "%s:\n%s" % (label, "\n".join("- " + x for x in t)) if t else None
+
+    def _p89_geo(city):
+        g = _p87_get("https://geocoding-api.open-meteo.com/v1/search",
+                     {"name": city, "count": 1, "language": "en", "format": "json"})
+        return g["results"][0] if g.get("results") else None
+
+    def _p89_uv(city):
+        p = _p89_geo(city)
+        if not p:
+            return None
+        d = _p87_get("https://api.open-meteo.com/v1/forecast", {
+            "latitude": p["latitude"], "longitude": p["longitude"], "daily": "uv_index_max",
+            "timezone": "auto", "forecast_days": 1})["daily"]["uv_index_max"][0]
+        lvl = "low" if d < 3 else "moderate" if d < 6 else "high" if d < 8 else "very high" if d < 11 else "extreme"
+        return "UV index in %s today: max %s (%s)." % (p["name"], d, lvl)
+
+    def _p89_moon():
+        now = _p87dt.datetime.now(_p87dt.timezone.utc)
+        ref = _p87dt.datetime(2000, 1, 6, 18, 14, tzinfo=_p87dt.timezone.utc)
+        age = ((now - ref).total_seconds() / 86400) % 29.530588853
+        names = [(1.85, "New Moon"), (5.54, "Waxing Crescent"), (9.23, "First Quarter"), (12.92, "Waxing Gibbous"),
+                 (16.61, "Full Moon"), (20.30, "Waning Gibbous"), (23.99, "Last Quarter"), (27.68, "Waning Crescent")]
+        name = next((n for lim, n in names if age < lim), "New Moon")
+        illum = (1 - _p89math.cos(2 * _p89math.pi * age / 29.530588853)) / 2 * 100
+        return "Moon today: %s, about %d%% lit, %.1f days into the lunar cycle." % (name, round(illum), age)
+
+    def _p89_feargreed():
+        d = _p87_get("https://api.alternative.me/fng/")["data"][0]
+        return "Crypto Fear & Greed Index: %s (%s)." % (d["value"], d["value_classification"])
+
+    def _p89_cryptoglobal():
+        d = _p87_get("https://api.coingecko.com/api/v3/global")["data"]
+        return "Crypto market: total market cap $%s, 24h change %+.2f%%, Bitcoin dominance %.1f%%." % (
+            format(round(d["total_market_cap"]["usd"]), ","), d["market_cap_change_percentage_24h_usd"],
+            d["market_cap_percentage"]["btc"])
+
+    def _p89_topcoins():
+        d = _p87_get("https://api.coingecko.com/api/v3/coins/markets",
+                     {"vs_currency": "usd", "order": "market_cap_desc", "per_page": 8, "page": 1})
+        return "Top coins by market cap:\n" + "\n".join("- %s: $%s (24h %+.2f%%)" % (
+            x["name"], format(x["current_price"], ",.6g"), x.get("price_change_percentage_24h") or 0) for x in d)
+
+    def _p89_iss():
+        d = _p87_get("https://api.wheretheiss.at/v1/satellites/25544")
+        return "International Space Station right now: latitude %.2f, longitude %.2f, altitude %.0f km, speed %.0f km/h." % (
+            d["latitude"], d["longitude"], d["altitude"], d["velocity"])
+
+    def _p89_holidays():
+        d = _p87_get("https://date.nager.at/api/v3/NextPublicHolidays/IN")[:6]
+        return "Upcoming public holidays in India:\n" + "\n".join("- %s: %s" % (x["date"], x["name"]) for x in d)
+
+    def _p89_hn():
+        ids = _p87_get("https://hacker-news.firebaseio.com/v0/topstories.json")[:5]
+        t = [_p87_get("https://hacker-news.firebaseio.com/v0/item/%s.json" % i).get("title", "") for i in ids]
+        return "Top Hacker News stories:\n" + "\n".join("- " + x for x in t)
+
+    # ---------- plug into the previous context builder ----------
+    if getattr(_p87_context, "_p89", False):
+        raise RuntimeError("Pack 89 is already pasted once; remove the duplicate")
+
+    def _p87_context(q, _old=_p87_context):
+        base = _old(q)
+        low = q.lower()
+        hindi = bool(_p87re.search(r"[\u0900-\u097F]", q))
+        jobs = []
+        newsw = ["news", "headline", "खबर", "ख़बर", "समाचार", "न्यूज़", "न्यूज"]
+        pricew = ["price", "rate", "value", "भाव", "कीमत", "रेट", "कितना", "कितने", "worth", "convert", "कन्वर्ट", "today", "आज", "now", "अभी", "live"]
+
+        # crypto (bitcoin / ethereum / dogecoin / solana are already done by Pack 87)
+        coins = [c for c in _p89_find(q, _p89_coin_al, 6) if c not in ("bitcoin", "ethereum", "dogecoin", "solana")]
+        if coins:
+            jobs.append(lambda: _p89_crypto(coins))
+        if _p87_has(q, ["fear and greed", "fear & greed"]):
+            jobs.append(_p89_feargreed)
+        if _p87_has(q, ["market cap", "dominance", "crypto market", "क्रिप्टो मार्केट"]):
+            jobs.append(_p89_cryptoglobal)
+        if _p87_has(q, ["top coins", "top crypto", "top 10 crypto", "best crypto"]):
+            jobs.append(_p89_topcoins)
+
+        # currencies
+        codes = _p89_find(q, _p89_cur_al, 6)
+        for m in _p87re.finditer(r"\b([A-Z]{3})\b", q):
+            if m.group(1) in _p89_cur_lab and m.group(1) not in codes:
+                codes.append(m.group(1))
+        has_conv = bool(_p87re.search(r"\d\s*[A-Za-z\u0900-\u097F ]{2,25}?\s+(?:in|to|into|को|में)\s+", q))
+        if codes and (has_conv or _p87_has(q, pricew + ["exchange", "dirham", "yen", "yuan", "rupiah", "riyal"])) and \
+                any(c not in ("INR",) for c in codes) and (has_conv or any(c not in ("USD", "EUR", "GBP", "INR") for c in codes)):
+            jobs.append(lambda: _p89_currency(q, codes))
+
+        # markets / commodities
+        for sym in _p89_find(q, _p89_mkt_al, 4):
+            jobs.append(lambda s=sym: _p89_market(s))
+
+        # world clocks
+        if _p87_has(q, ["time in", "time now", "what time", "का समय", "टाइम", "कितने बजे", "समय"]):
+            for tz in _p89_find(q, _p89_tz_al, 3):
+                jobs.append(lambda z=tz: _p89_time_in(z))
+
+        # news by topic, or about a subject
+        if _p87_has(q, newsw):
+            for tp in _p89_find(q, _p89_top_al, 2):
+                jobs.append(lambda t=tp: _p89_news_topic(t, hindi))
+            m = (_p87re.search(r"news (?:about|on)\s+(.{2,40}?)(?:[?.!]|$)", q, _p87re.I)
+                 or _p87re.search(r"(.{2,30}?)\s+(?:की|के बारे में)\s*(?:ताज़ा\s*)?(?:खबर|ख़बर|समाचार|न्यूज़|न्यूज)", q))
+            if m:
+                subj = m.group(1).strip()
+                jobs.append(lambda s=subj: _p89_news_search(s, hindi, "News about " + s))
+
+        # sports scores via live news search (cricket, football, IPL ...)
+        if _p87_has(q, ["score", "स्कोर", "cricket", "क्रिकेट", "ipl", "आईपीएल", "match", "मैच", "live match"]):
+            cleaned = _p87re.sub(r"[?.!,]", " ", q)[:80]
+            jobs.append(lambda: _p89_news_search(cleaned + " live score", hindi, "Live sports headlines/scores"))
+
+        # misc
+        if _p87_has(q, ["uv index", "uv इंडेक्स", "यूवी"]):
+            jobs.append(lambda: _p89_uv(_p87_city(q)))
+        if _p87_has(q, ["moon phase", "moon today", "चांद", "चाँद", "चंद्रमा", "पूर्णिमा", "अमावस्या"]):
+            jobs.append(_p89_moon)
+        if _p87_has(q, ["space station", "iss location", "where is the iss"]):
+            jobs.append(_p89_iss)
+        if _p87_has(q, ["holiday", "छुट्टी", "त्योहार", "festival"]):
+            jobs.append(_p89_holidays)
+        if _p87_has(q, ["hacker news"]):
+            jobs.append(_p89_hn)
+
+        extra = []
+        for j in jobs:
+            try:
+                r = j()
+                if r:
+                    extra.append(r)
+            except Exception as e:
+                extra.append("(a live lookup failed: " + type(e).__name__ + ")")
+        return "\n".join([x for x in [base] + extra if x])
+
+    _p87_context._p89 = True
+    _p89_count = (len(set(_p89_coin_al.values())) + len(_p89_cur_lab) + len(_p89_mkt_lab) + len(_p89_tz_lab)
+                  + len(_p89_top_lab) + 14)
+    print("Pack 89 ready: %d live items (coins, currencies, markets, world clocks, news topics, sports scores, space, moon...)" % _p89_count)
+except Exception as _e89:
+    print("Pack 89 failed:", _e89)
+# ================= END PACK 89 =================
 def _db_why():
     try:
         import psycopg
