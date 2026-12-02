@@ -31352,7 +31352,7 @@ try:
                 continue
             for m in ms:
                 st, pl = _p82_http("POST", _P82[p]["base"] + "/chat/completions", k,
-                                   {"model": m, "messages": messages, "temperature": temperature, "max_tokens": max_tokens})
+                                   {"model": m, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}, timeout=20)
                 if st == 200 and isinstance(pl, dict):
                     try:
                         tx = pl["choices"][0]["message"]["content"] or ""
@@ -31364,6 +31364,9 @@ try:
                     continue
                 msg = "%s/%s HTTP %s: %s" % (p, m, st, _p82_err(pl))
                 errs.append(msg)
+                if st == 0:
+                    _p82_mdown[(p, m)] = _p82t.time() + 600
+                    continue
                 print("Pack 82 error:", msg)
                 if st in (401, 402, 403):
                     _p82_pdown[p] = _p82t.time() + 600
