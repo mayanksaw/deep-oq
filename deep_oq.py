@@ -31410,6 +31410,63 @@ try:
 except Exception as _e82:
     print("Pack 82 failed:", _e82)
 # ================= END PACK 82 =================
+# ================= PACK 83: connect chat (Pack 73/75/77) to Pack 82 =================
+# Paste BELOW Pack 82 (which must be below Pack 77) and ABOVE `if __name__ == "__main__":`.
+# Pack 75 calls _p73_call(), which Pack 77 pointed at _p77_chat() (dead model names).
+# This re-points both to Pack 82, which uses only models that really exist for your keys.
+# Optional Render env: PACK82_ORDER=gemini,groq,mistral,openrouter  (this is the default set below)
+try:
+    import os as _p83os
+    _p83os.environ.setdefault("PACK82_ORDER", "gemini,groq,mistral,openrouter")
+
+    if "p82_chat" not in globals():
+        raise RuntimeError("Pack 82 must be pasted above Pack 83")
+
+    def _p83_chat(system, msgs):
+        r = p82_chat(list(msgs), system=system, temperature=0.6, max_tokens=2000)
+        print("Pack 83 ok:", r["provider"], r["model"])
+        return r["text"]
+
+    _p77_chat = _p83_chat          # Pack 77 name
+    _p73_call = _p83_chat          # Pack 73/75 name (looked up at call time)
+
+    # ---- image questions: try the old Groq vision models first, then Gemini vision ----
+    _p83_old_vision = globals().get("_p75_vision")
+
+    def _p83_vision(key, system, msgs, img):
+        if _p83_old_vision:
+            try:
+                return _p83_old_vision(key, system, msgs, img)
+            except Exception as e:
+                print("Pack 83: old vision failed, trying Gemini:", str(e)[:120])
+        gk = _p82_key("gemini")
+        if not gk:
+            raise RuntimeError("no vision provider")
+        last = msgs[-1]
+        vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
+            {"type": "text", "text": last["content"]}, {"type": "image_url", "image_url": {"url": img}}]}]
+        err = None
+        for m in _p82_pick("gemini", 3):
+            st, pl = _p82_http("POST", _P82["gemini"]["base"] + "/chat/completions", gk,
+                               {"model": m, "messages": vm, "temperature": 0.5, "max_tokens": 1200})
+            if st == 200 and isinstance(pl, dict):
+                try:
+                    tx = pl["choices"][0]["message"]["content"] or ""
+                except Exception:
+                    tx = ""
+                if tx.strip():
+                    return tx
+            err = "gemini/%s HTTP %s: %s" % (m, st, _p82_err(pl))
+            print("Pack 83 vision:", err)
+        raise RuntimeError(err or "no vision model worked")
+
+    _p75_vision = _p83_vision
+    _p73_vision = _p83_vision
+
+    print("Pack 83 ready: chat now uses Pack 82")
+except Exception as _e83:
+    print("Pack 83 failed:", _e83)
+# ================= END PACK 83 =================
 def _db_why():
     try:
         import psycopg
