@@ -30574,7 +30574,7 @@ try:
             k = globals().get("GROQ_API_KEY") or globals().get("GROQ_KEY") or ""
         return str(k).strip()
 
-    _P73_MODELS = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+    _P73_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "meta-llama/llama-4-scout-17b-16e-instruct"]
     _p73_good = []
 
     def _p73_http(url, key, body=None):
@@ -30596,7 +30596,7 @@ try:
 
     def _p73_call(key, system, msgs):
         cands = list(_p73_good)
-        env_m = _p73os.environ.get("GROQ_MODEL") or globals().get("GROQ_MODEL") or globals().get("MODEL") or ""
+        env_m = ""
         for m in ([env_m] if isinstance(env_m, str) and env_m else []) + _P73_MODELS:
             if m not in cands:
                 cands.append(m)
@@ -30624,12 +30624,12 @@ try:
                         ml = _p73_http("https://api.groq.com/openai/v1/models", key)
                         for it in ml.get("data", []):
                             mid = it.get("id", "")
-                            if mid and mid not in cands and not any(x in mid.lower() for x in ("whisper", "guard", "tts", "playai", "orpheus", "embed")):
+                            if mid and mid not in cands and not any(x in mid.lower() for x in ("whisper", "guard", "tts", "playai", "orpheus", "embed", "gpt-oss", "openai")):
                                 cands.append(mid)
                     except Exception:
                         pass
                     continue
-                if "404" in str(re_) or "400" in str(re_) or "429" in str(re_) or "decommission" in str(re_).lower():
+                if "404" in str(re_) or "400" in str(re_) or "429" in str(re_) or "413" in str(re_) or "decommission" in str(re_).lower():
                     continue
                 raise
         raise last or RuntimeError("no model worked")
@@ -30647,6 +30647,11 @@ try:
                         msgs.append({"role": m["role"], "content": str(m.get("content", ""))[:4000]})
                 if not msgs:
                     return _p73jsonify({"error": "empty message"})
+                if len(msgs) > 6:
+                msgs = msgs[-6:]
+            for _mm in msgs[:-1]:
+                if len(_mm["content"]) > 1500:
+                    _mm["content"] = _mm["content"][:1500] + " ...[shortened]"
                 key = _p73_key()
                 if not key:
                     return _p73jsonify({"error": "GROQ_API_KEY not found"})
