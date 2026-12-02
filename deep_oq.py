@@ -32327,6 +32327,46 @@ HEALTH|health news|स्वास्थ्य समाचार"""
 except Exception as _e89:
     print("Pack 89 failed:", _e89)
 # ================= END PACK 89 =================
+# ================= PACK 90 (DEBUG): shows why live data is not working =================
+# Paste at the VERY BOTTOM, below Pack 89. Remove it later (it is only for testing).
+# After deploy open:  https://deep-oq.onrender.com/livetest?q=आज का मौसम कैसा है दिल्ली में
+try:
+    import re as _p90re, json as _p90json
+    _p90_app = globals().get("app")
+    _p90_names = ["_P75_LIVE", "_p75_live", "_p73_search", "_p73_call", "_p87_context", "_p88_quote", "_p89_find"]
+
+    def _p90_report(q):
+        rep = {"query": q}
+        rep["defined"] = {n: (n in globals()) for n in _p90_names}
+        pat = globals().get("_P75_LIVE")
+        if isinstance(pat, str):
+            try:
+                rep["trigger_matches_query"] = bool(_p90re.search(pat, q, _p90re.I))
+            except Exception as e:
+                rep["trigger_matches_query"] = "regex error: " + str(e)
+        else:
+            rep["trigger_matches_query"] = "_P75_LIVE is " + type(pat).__name__ + " (not a string)"
+        try:
+            rep["live_data"] = _p87_context(q)
+        except Exception as e:
+            rep["live_data"] = "ERROR: " + type(e).__name__ + ": " + str(e)
+        rep["live_fn_is_pack87"] = getattr(globals().get("_p75_live"), "__name__", None)
+        return rep
+
+    if _p90_app is not None and hasattr(_p90_app, "route"):
+        from flask import request as _p90req, Response as _p90Resp
+
+        @_p90_app.route("/livetest")
+        def _p90_livetest():
+            q = _p90req.args.get("q", "आज का मौसम कैसा है दिल्ली में")
+            return _p90Resp(_p90json.dumps(_p90_report(q), ensure_ascii=False, indent=2),
+                            mimetype="application/json; charset=utf-8")
+        print("Pack 90 ready: open /livetest?q=... to debug live data")
+    else:
+        print("Pack 90: no Flask 'app' found. Report:", _p90_report("आज का मौसम कैसा है दिल्ली में"))
+except Exception as _e90:
+    print("Pack 90 failed:", _e90)
+# ================= END PACK 90 =================
 def _db_why():
     try:
         import psycopg
