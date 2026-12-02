@@ -31211,6 +31211,33 @@ try:
 except Exception as _e80:
     print("Pack 80 failed:", _e80)
 # ================= END PACK 80 =================
+# ================= PACK 81: hide leaked tool requests in the main chat =================
+_P81_HTML = r"""
+<script id="oqp81js">
+(function(){
+var RE=/^\s*(```(json)?\s*)?\{\s*"tool"\s*:\s*"[a-z_]+"/i;
+function fix(){
+ var all=document.querySelectorAll("div,p,span");
+ for(var i=0;i<all.length;i++){var e=all[i];
+  if(e.dataset&&e.dataset.p81)continue;
+  if(e.children.length>0)continue;
+  var t=e.textContent||"";
+  if(t.length<600&&RE.test(t)&&/"query"/.test(t)){
+   e.dataset.p81="1";
+   e.textContent="I could not finish the web search for this question. Please ask again, for example with the person's name or a shorter question.";
+  }}}
+setInterval(fix,400);
+})();
+</script>
+"""
+try:
+    _p81e = PAGE.rfind("</body>")
+    if _p81e >= 0 and 'id="oqp81js"' not in PAGE:
+        PAGE = PAGE[:_p81e] + _P81_HTML + PAGE[_p81e:]
+    print("Pack 81 ready")
+except Exception as _e81:
+    print("Pack 81 failed:", _e81)
+# ================= END PACK 81 =================
 def _db_why():
     try:
         import psycopg
