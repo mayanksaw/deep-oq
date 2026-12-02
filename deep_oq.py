@@ -31252,7 +31252,7 @@ try:
         "gemini":     {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
                        "env": "GEMINI_MODELS", "prefer": ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "flash", "gemini"]},
         "openrouter": {"base": "https://openrouter.ai/api/v1", "keys": ["OPENROUTER_API_KEY"], "env": "OPENROUTER_MODELS",
-                       "prefer": [":free"]},
+                       "prefer": ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"]},
         "mistral":    {"base": "https://api.mistral.ai/v1", "keys": ["MISTRAL_API_KEY"], "env": "MISTRAL_MODELS",
                        "prefer": ["mistral-small-latest", "mistral-small", "mistral-medium", "mistral-large", "open-mistral"]},
     }
@@ -31267,7 +31267,7 @@ try:
         return ""
 
     def _p82_order():
-        raw = _p82os.environ.get("PACK82_ORDER", "groq,gemini,openrouter,mistral")
+        raw = _p82os.environ.get("PACK82_ORDER", "openrouter,gemini,groq,mistral")
         return [x.strip().lower() for x in raw.split(",") if x.strip().lower() in _P82]
 
     def _p82_http(method, url, key, body=None, timeout=45):
