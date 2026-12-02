@@ -30806,7 +30806,7 @@ try:
                   "no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.")
     _P75_WHO = r"\bwho\b.{0,25}(made|built|created|developed|trained|owns|own)\b.{0,12}\b(you|u|this)\b|your (creator|developer|maker|owner|founder|boss)|kisne.{0,15}(banaya|bnaya|made|bnai|banai)|tumhe.{0,10}kisne|tera (malik|creator|owner)"
     _P75_MODEL = r"\b(which|what|whose|kaun)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u|use|using)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on|\bwhich (ai|model)\b"
-        def _p75_src(msg):
+    def _p75_src(msg):
         out, seen = [], set()
         try:
             for t in (msg.get("executed_tools") or []):
@@ -30893,6 +30893,42 @@ try:
 except Exception as _e75:
     print("Pack 75 failed:", _e75)
 # ================= END PACK 75 =================
+# ================= PACK 76: copy button at bottom of code blocks =================
+_P76_HTML = r"""
+<style id="oqp76css">
+.p76bar{display:block;width:100%;margin-top:8px;padding:9px 0;border:0;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12.5px;font-weight:700;cursor:pointer}
+.p76bar:hover{background:rgba(124,108,255,.55)}
+</style>
+<script id="oqp76js">
+(function(){
+function copyText(t,b){
+ function ok(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy code"},1500)}
+ function fb(){try{var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();document.execCommand("copy");document.body.removeChild(a);ok()}catch(e){}}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok).catch(fb)}else{fb()}
+}
+function add(){
+ var ps=document.querySelectorAll(".p73m pre");
+ for(var i=0;i<ps.length;i++){var p=ps[i];
+  if(p.dataset.p76)continue;
+  var c=p.querySelector("code");if(!c||!c.textContent)continue;
+  p.dataset.p76="1";
+  var b=document.createElement("button");b.type="button";b.className="p76bar";b.textContent="Copy code";
+  (function(code,btn){btn.onclick=function(){copyText(code.textContent,btn)}})(c,b);
+  p.insertAdjacentElement("afterend",b);
+ }
+}
+setInterval(add,500);
+})();
+</script>
+"""
+try:
+    _p76e = PAGE.rfind("</body>")
+    if _p76e >= 0 and 'id="oqp76js"' not in PAGE:
+        PAGE = PAGE[:_p76e] + _P76_HTML + PAGE[_p76e:]
+    print("Pack 76 ready")
+except Exception as _e76:
+    print("Pack 76 failed:", _e76)
+# ================= END PACK 76 =================
 def _db_why():
     try:
         import psycopg
