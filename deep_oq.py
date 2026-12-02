@@ -30806,6 +30806,38 @@ try:
                   "no horizontal lines. For lists write 1. 2. 3. Put code only inside triple backticks.")
     _P75_WHO = r"\bwho\b.{0,25}(made|built|created|developed|trained|owns|own)\b.{0,12}\b(you|u|this)\b|your (creator|developer|maker|owner|founder|boss)|kisne.{0,15}(banaya|bnaya|made|bnai|banai)|tumhe.{0,10}kisne|tera (malik|creator|owner)"
     _P75_MODEL = r"\b(which|what|whose|kaun)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u|use|using)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on|\bwhich (ai|model)\b"
+    def _p75_wiki(q):
+        import urllib.request as _ur, urllib.parse as _up, json as _js
+        def get(params):
+            url = "https://en.wikipedia.org/w/api.php?" + _up.urlencode(params)
+            rq = _ur.Request(url, headers={"User-Agent": "DeepOQ/1.0 (https://deep-oq.onrender.com)"})
+            with _ur.urlopen(rq, timeout=8) as rs:
+                return _js.loads(rs.read().decode("utf-8"))
+        try:
+            s = get({"action": "query", "list": "search", "srsearch": q[:200], "srlimit": 3,
+                     "srenablerewrites": 1, "format": "json"})
+            hits = s.get("query", {}).get("search", [])
+            if not hits:
+                return None
+            ids = "|".join(str(h["pageid"]) for h in hits)
+            e = get({"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
+                     "exchars": 1500, "pageids": ids, "format": "json"})
+            pages = e.get("query", {}).get("pages", {})
+            ctx, srcs = [], []
+            for h in hits:
+                p = pages.get(str(h["pageid"]))
+                if not p or not p.get("extract"):
+                    continue
+                title = p.get("title", h.get("title", ""))
+                ctx.append(title + ": " + p["extract"])
+                srcs.append({"title": title + " (Wikipedia)",
+                             "url": "https://en.wikipedia.org/wiki/" + _up.quote(title.replace(" ", "_"))})
+            if not ctx:
+                return None
+            return "\n\n".join(ctx), srcs
+        except Exception as ex:
+            print("Pack 75 wiki failed:", ex)
+            return None
     def _p75_src(msg):
         out, seen = [], set()
         try:
@@ -30832,7 +30864,7 @@ try:
             except Exception as e:
                 print("Pack 75 live search failed:", m, e)
         return None
-    _P75_LIVE = r"\b(who is|who's|current|currently|latest|today|news|price|rate|president|prime minister|pm of|ceo|minister|score|weather|winner|result|2025|2026)\b"
+    _P75_LIVE = r"\b(who is|who's|who was|current|currently|latest|today|news|price|rate|president|prime minister|pm of|ceo|minister|capital of|population|born|founder|when did|when was|score|weather|winner|result|2025|2026)\b"
     def _p75_vision(key, system, msgs, img):
         last = msgs[-1]
         vm = [{"role": "system", "content": system}] + list(msgs[:-1]) + [{"role": "user", "content": [
@@ -30877,9 +30909,16 @@ try:
                 reply = None
                 srcs = []
                 if _p75re.search(_P75_LIVE, last):
-                    got = _p75_live(key, sysmsg, msgs)
-                    if got and got[0]:
-                        reply, srcs = got
+                    w = _p75_wiki(last)
+                    if w:
+                        ctx, srcs = w
+                        today = __import__("datetime").date.today().strftime("%d %B %Y")
+                        reply = _p73_call(key, sysmsg + " Today's date is " + today + ". Use these Wikipedia extracts as the source of truth for facts. If they disagree with your memory, trust them. If they do not answer the question, say so.\n\n" + ctx, msgs)
+                    if not reply:
+                        srcs = []
+                        got = _p75_live(key, sysmsg, msgs)
+                        if got and got[0]:
+                            reply, srcs = got
                 if not reply:
                     reply = _p73_call(key, sysmsg, msgs)
             return _p75j({"reply": reply, "sources": locals().get("srcs", [])})
