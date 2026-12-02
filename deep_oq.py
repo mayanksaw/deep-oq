@@ -31250,7 +31250,7 @@ try:
         "groq":       {"base": "https://api.groq.com/openai/v1", "keys": ["GROQ_API_KEY"], "env": "GROQ_MODELS",
                        "prefer": ["llama-3.3-70b", "llama-3.1-70b", "llama-3.1-8b", "llama", "mixtral", "gemma"]},
         "gemini":     {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-                       "env": "GEMINI_MODELS", "prefer": ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "flash", "gemini"]},
+                       "env": "GEMINI_MODELS", "prefer": ["gemini-3.5-flash", "gemini-3-flash", "gemini-flash-latest", "flash", "gemini"]},
         "openrouter": {"base": "https://openrouter.ai/api/v1", "keys": ["OPENROUTER_API_KEY"], "env": "OPENROUTER_MODELS",
                        "prefer": ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free"]},
         "mistral":    {"base": "https://api.mistral.ai/v1", "keys": ["MISTRAL_API_KEY"], "env": "MISTRAL_MODELS",
