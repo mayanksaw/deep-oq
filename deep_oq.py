@@ -30648,7 +30648,9 @@ try:
                     return _p73jsonify({"reply": "I was built by Mayank Kumar Saw."})
                 if _p73re.search(r"\b(which|what|whose)\b.{0,20}(model|llm|api|engine|company|technology).{0,20}\b(you|your|u)\b|\b(are|r) (you|u) (gpt|chatgpt|openai|llama|gemini|claude|groq)|powered by|running on", _last):
                     return _p73jsonify({"reply": "I can't share details about the model or API behind me, but I was built by Mayank Kumar Saw."})
-                _ID = "You are a Deep OQ agent built by Mayank Kumar Saw. Never say you were made by OpenAI, Meta, Google, Groq or any other company, and never name the model or API you run on. If asked, say you were built by Mayank Kumar Saw. "
+                _ID = "You are a Deep OQ agent built by Mayank Kumar Saw. Never say you were made by OpenAI, Meta, Google, Groq or any other company, and never name the model or API you run on. If asked, say you were built by Mayank Kumar Saw. Today's date is " + _TODAY + ". Your training knowledge may be outdated. For anything that changes over time (current office holders, news, prices, scores, laws), say your information may be old and suggest checking an official or news source. "
+                import datetime as _p73dt
+                _TODAY = _p73dt.date.today().strftime("%d %B %Y")
                 _img = str(d.get("image", ""))
                 if _img.startswith("data:image/") and len(_img) < 5000000:
                     reply = _p73_vision(key, _ID + system, msgs, _img)
