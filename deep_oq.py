@@ -30652,6 +30652,12 @@ try:
                 import datetime as _p73dt
                 _TODAY = _p73dt.date.today().strftime("%d %B %Y")
                 _img = str(d.get("image", ""))
+                _web = ""
+                if not _img and _p73re.search(r"\b(who is|who's|current|currently|latest|today|now|news|price|score|weather|president|prime minister|pm|ceo|minister|2025|2026|result|winner|released)\b", _last):
+                    _web = _p73_search(msgs[-1]["content"])
+                if _web:
+                    _td = __import__("datetime").date.today().strftime("%d %B %Y")
+                    system = system + " Today is " + _td + ". Use the live web results below to answer. They are newer than your training, so prefer them over your memory. Web results:\n" + _web
                 if _img.startswith("data:image/") and len(_img) < 5000000:
                     reply = _p73_vision(key, _ID + system, msgs, _img)
                 else:
@@ -30871,6 +30877,28 @@ def _p73_vision(key, system, msgs, img):
     }
     out = _p73_http("https://api.groq.com/openai/v1/chat/completions", key, body)
     return out["choices"][0]["message"]["content"]
+def _p73_search(q):
+    import os, json, urllib.request
+    key = os.environ.get("TAVILY_API_KEY", "").strip()
+    if not key:
+        return ""
+    try:
+        rq = urllib.request.Request(
+            "https://api.tavily.com/search",
+            data=json.dumps({"query": q[:300], "max_results": 4, "include_answer": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+        )
+        with urllib.request.urlopen(rq, timeout=15) as rs:
+            d = json.loads(rs.read().decode("utf-8"))
+        out = []
+        if d.get("answer"):
+            out.append("Summary: " + d["answer"])
+        for r in d.get("results", [])[:4]:
+            out.append("- " + r.get("title", "") + ": " + r.get("content", "")[:400])
+        return "\n".join(out)
+    except Exception as e:
+        print("Pack 73 search error:", e)
+        return ""
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "ingest":
