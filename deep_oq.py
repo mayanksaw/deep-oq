@@ -31537,6 +31537,42 @@ try:
 except Exception as _e85:
     print("Pack 85 failed:", _e85)
 # ================= END PACK 85 =================
+# ================= PACK 86: live web answers that work (Hindi triggers + Tavily search) =================
+# Paste BELOW Pack 83 (and below Pack 75). Needs a free Tavily key: tavily.com -> sign up -> API key.
+# Render -> Environment: TAVILY_API_KEY = your key   (free plan is about 1000 searches a month)
+# Fixes: (1) Pack 75 only searched for ENGLISH words, so Hindi questions like "आज का मौसम" never searched.
+#        (2) Pack 75's live search used Groq "compound" models that your key does not have.
+try:
+    import datetime as _p86dt
+
+    # 1) add Hindi trigger words (written without \b because \b does not work with Hindi vowel signs)
+    _P86_HI = ("आज|अभी|इस समय|मौसम|तापमान|ताज़ा|ताजा|समाचार|खबर|ख़बर|न्यूज़|कीमत|भाव|रेट|"
+               "प्रधानमंत्री|मुख्यमंत्री|राष्ट्रपति|मंत्री|स्कोर|नतीजा|नतीजे|परिणाम|विजेता|वर्तमान|"
+               "हाल ही|कब रिलीज़|कब रिलीज|आज की|कौन है")
+    if "_P75_LIVE" in globals() and "_P86_HI" not in str(_P75_LIVE):
+        _P75_LIVE = _P75_LIVE + "|(" + _P86_HI + ")"
+
+    # 2) live answer = Tavily web results + the working Pack 82 model chain
+    def _p86_live(key, sysmsg, msgs):
+        srch = globals().get("_p73_search")
+        if not srch:
+            return None
+        web = srch(msgs[-1]["content"])
+        if not web:
+            return None
+        today = _p86dt.date.today().strftime("%d %B %Y")
+        system = (sysmsg + " Today's date is " + today + ". Use the live web results below as the source of truth. "
+                  "They are newer than your memory. If they do not answer the question, say so honestly. "
+                  "Answer in the same language as the user.\nWeb results:\n" + web)
+        text = _p73_call(key, system, msgs)
+        return text, []
+
+    _p75_live = _p86_live
+    print("Pack 86 ready: live web via Tavily" if __import__("os").environ.get("TAVILY_API_KEY") else
+          "Pack 86 ready, but TAVILY_API_KEY is not set (live search stays off)")
+except Exception as _e86:
+    print("Pack 86 failed:", _e86)
+# ================= END PACK 86 =================
 
 def _db_why():
     try:
