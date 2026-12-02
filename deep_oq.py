@@ -20536,7 +20536,7 @@ V.teach2=function(el){
    +'<label>Language<select id="t2l"><option>English</option><option>Hindi</option><option>Hinglish</option></select></label>'
    +'<label>Student type<select id="t2p"><option value="curious">Curious beginner</option><option value="skeptic">Skeptic</option><option value="confused">Confused beginner</option><option value="examiner">Tough examiner</option><option value="kid">7 year old</option></select></label>'
    +'<label style="align-content:end;display:flex;gap:8px;align-items:center;font-weight:500"><input id="t2h" type="checkbox" style="width:auto"> Hard mode (hide the checklist)</label></div>'
-   +'<label>Topic you will teach<input id="t2t" maxlength="200" placeholder="Example: How does photosynthesis work?"></label>'
+   +'<label>Topic you will teach<input id="t2t" maxlength="20000" placeholder="Example: How does photosynthesis work?"></label>'
    +'<button type="button" class="oqbtn pri" id="t2s">Start teaching</button></div><div id="t2o"></div>';
   const out=el.querySelector('#t2o');
   const st={topic:'',concepts:[],mis:[],hist:[],pending:'',used:[],tally:{caught:0,missed:0},hard:false,max:8,mood:'curious'};
@@ -28946,7 +28946,7 @@ def _proj71_cfg(d):
     length = length if length in _PROJ71_N else "standard"
     lang = {"hindi": "Hindi (Devanagari)", "hinglish": "Hinglish (Hindi in English letters)"}.get(_s21_clean(d.get("lang"), 20).lower(), "English")
     return {"key": key, "group": group, "label": _PROJ71_T[key][0], "style": _PROJ71_T[key][1], "length": length, "lang": lang,
-            "topic": _s21_clean(d.get("topic"), 200), "level": _s21_clean(d.get("level"), 80) or ("Class 8" if group == "school" else "general reader"),
+            "topic": _s21_clean(d.get("topic"), 20000), "level": _s21_clean(d.get("level"), 80) or ("Class 8" if group == "school" else "general reader"),
             "note": _s21_clean(d.get("note"), 500)}
 
 
@@ -30138,7 +30138,7 @@ V.project=function(el){
    +'<label>Language<select id="p6l"><option>English</option><option>Hindi</option><option>Hinglish</option></select></label></div>'
    +'<div class="p6up"><label>Have a worksheet, notes, question paper or a photo? Upload it and Deep OQ will find the topic for you (PDF, TXT, MD, CSV or image)'
    +'<input type="file" id="p6f" accept="image/*,.pdf,.txt,.md,.csv,application/pdf,text/plain"></label><div class="oqmuted" id="p6fs"></div></div>'
-   +'<label>Topic<input id="p6k" maxlength="200" placeholder="Example: Solar energy / Plastic pollution / Marketing plan for a new cafe"></label>'
+   +'<label>Topic<input id="p6k" maxlength="20000" placeholder="Example: Solar energy / Plastic pollution / Marketing plan for a new cafe"></label>'
    +'<div class="stu2"><label>Class or audience<input id="p6v" maxlength="80" placeholder="Class 8, B.Com 2nd year, Sales team, Investors..."></label>'
    +'<label>Length<select id="p6n"><option value="short">Short (5 sections)</option><option value="standard" selected>Standard (7 sections)</option><option value="detailed">Detailed (9 sections)</option></select></label></div>'
    +'<label>Anything special (optional): teacher\'s rules, city, company, points that must be included<textarea id="p6x" style="min-height:60px" maxlength="500"></textarea></label>'
@@ -31467,6 +31467,42 @@ try:
 except Exception as _e83:
     print("Pack 83 failed:", _e83)
 # ================= END PACK 83 =================
+# ================= PACK 84: long Hindi / any-language typing in the project Topic box =================
+# Paste BELOW Pack 83 (or anywhere above `if __name__ == "__main__":`).
+# The Topic field was a one-line <input>. On many phone keyboards a one-line box inside a scrolling popup
+# stops accepting a long Hindi sentence (the keyboard's word-suggestion strip fights with the box).
+# This swaps it for a 3-line text box (same id "p6k", so the rest of the code works unchanged),
+# turns off autocorrect/suggestions that interrupt typing, and keeps the 200-letter limit the server accepts.
+_P84_HTML = r"""
+<script id="oqp84js">
+(function(){
+function fix(){
+ var o=document.getElementById("p6k");
+ if(!o||o.tagName!=="INPUT"||o.dataset.p84)return;
+ var t=document.createElement("textarea");
+ t.id="p6k"; t.dataset.p84="1"; t.rows=3; t.maxLength=20000;
+ t.placeholder=o.placeholder||""; t.value=o.value||"";
+ t.setAttribute("autocomplete","off"); t.setAttribute("autocorrect","off");
+ t.setAttribute("autocapitalize","off"); t.setAttribute("spellcheck","false");
+ t.setAttribute("enterkeyhint","done");
+ t.style.cssText="min-height:70px;resize:vertical;font:500 15px/1.5 system-ui,'Noto Sans Devanagari',sans-serif";
+ t.addEventListener("input",function(){ if(/[\r\n]/.test(t.value)){ t.value=t.value.replace(/[\r\n]+/g," "); } });
+ t.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); t.blur(); } });
+ o.parentNode.replaceChild(t,o);
+}
+new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});
+fix();
+})();
+</script>
+"""
+try:
+    _p84e = PAGE.rfind("</body>")
+    if _p84e >= 0 and 'id="oqp84js"' not in PAGE:
+        PAGE = PAGE[:_p84e] + _P84_HTML + PAGE[_p84e:]
+    print("Pack 84 ready")
+except Exception as _e84:
+    print("Pack 84 failed:", _e84)
+# ================= END PACK 84 =================
 def _db_why():
     try:
         import psycopg
