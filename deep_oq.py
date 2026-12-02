@@ -30648,6 +30648,11 @@ try:
                 if not msgs:
                     return _p73jsonify({"error": "empty message"})
                 if len(msgs) > 6:
+                    msgs = msgs[-6:]
+                for _mm in msgs[:-1]:
+                if len(_mm["content"]) > 1500:
+                    _mm["content"] = _mm["content"][:1500] + " ...[shortened]"
+                if len(msgs) > 6:
                        msgs = msgs[-6:]
                 for _mm in msgs[:-1]:
                 if len(_mm["content"]) > 1500:
@@ -31038,6 +31043,183 @@ try:
 except Exception as _e77:
     print("Pack 77 failed:", _e77)
 # ================= END PACK 77 =================
+# ================= PACK 78: Free AI Tools list inside the agents panel =================
+_P78_HTML = r"""
+<style id="oqp78css">
+#p78btn{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
+#p78btn:hover{background:rgba(255,255,255,.2)}
+#p78box{display:none;position:fixed;inset:0;z-index:100000;background:rgba(5,5,14,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:14px}
+#p78box.on{display:flex}
+#p78in{background:linear-gradient(180deg,#171726,#0f0f1a);color:#ececf6;width:100%;max-width:860px;height:min(86vh,760px);border-radius:22px;border:1px solid rgba(255,255,255,.08);box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+#p78top{display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(135deg,rgba(124,108,255,.28),rgba(224,86,253,.16));border-bottom:1px solid rgba(255,255,255,.08)}
+#p78top .t{flex:1;min-width:0}
+#p78top .t b{display:block;font-size:16px}
+#p78top .t span{font-size:11.5px;color:#b9b9d6}
+#p78x{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer}
+#p78q{margin:14px 16px 0;padding:12px 15px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#fff;font-size:14px;outline:0}
+#p78q:focus{border-color:#7c6cff}
+#p78chips{display:flex;gap:7px;padding:12px 16px 2px;overflow-x:auto;scrollbar-width:none}
+#p78chips::-webkit-scrollbar{display:none}
+.p78chip{flex:none;padding:6px 13px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#c9c9e3;font-size:12.5px;font-weight:600;cursor:pointer}
+.p78chip.on{background:linear-gradient(135deg,#7c6cff,#e056fd);border-color:transparent;color:#fff}
+#p78list{flex:1;overflow-y:auto;padding:14px 16px 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+.p78c{display:block;text-decoration:none;color:inherit;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;cursor:pointer;transition:transform .18s,border-color .18s,background .18s}
+.p78c:hover{transform:translateY(-3px);background:rgba(255,255,255,.075);border-color:#7c6cff}
+.p78c h4{margin:0 0 6px;font-size:16px;font-weight:700}
+.p78c small{display:block;color:#a9a9c6;font-size:12.5px;line-height:1.45;min-height:54px}
+.p78c i{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;margin-top:10px;padding:3px 9px;border-radius:99px;color:#9fb0ff;background:rgba(255,255,255,.07)}
+.p78c em{float:right;font-style:normal;font-size:12px;font-weight:700;margin-top:8px;color:#7ee0a8}
+#p78none{grid-column:1/-1;text-align:center;color:#8d8dab;padding:40px 0;font-size:14px}
+#p78note{padding:8px 16px 12px;font-size:11.5px;color:#8d8dab;border-top:1px solid rgba(255,255,255,.06)}
+@media(max-width:560px){#p78box.on{padding:0;align-items:flex-end}#p78in{height:92vh;border-radius:22px 22px 0 0;max-width:100%}#p78list{grid-template-columns:1fr 1fr;gap:9px}.p78c{padding:11px}.p78c small{font-size:11.5px}}
+</style>
+<div id="p78box"><div id="p78in">
+ <div id="p78top"><div class="t"><b>Free AI Tools</b><span>Real tools with free plans. Tap one to open its website.</span></div><button id="p78x">Close</button></div>
+ <input id="p78q" placeholder="Search: code, api, design, study...">
+ <div id="p78chips"></div>
+ <div id="p78list"></div>
+ <div id="p78note">These are other companies' websites. Free plans and limits can change, so check each site for the current rules.</div>
+</div></div>
+<script id="oqp78js">
+(function(){
+var T=[
+{n:"GitHub Copilot",g:"Coding",d:"Coding help inside your editor, with a free plan for individuals.",u:"https://github.com/features/copilot"},
+{n:"Google Antigravity",g:"Coding",d:"Google's agent-based coding platform with an app, IDE and terminal tool.",u:"https://antigravity.google"},
+{n:"OpenCode",g:"Coding",d:"Open source coding agent for your terminal that can use free models.",u:"https://opencode.ai"},
+{n:"Cline",g:"Coding",d:"Open source coding agent for VS Code. Bring your own AI key.",u:"https://cline.bot"},
+{n:"Kilo Code",g:"Coding",d:"Open source coding agent for VS Code and other editors.",u:"https://kilo.ai"},
+{n:"Cursor",g:"Coding",d:"AI code editor with chat and edits across your project. Has a free tier.",u:"https://cursor.com"},
+{n:"Replit",g:"Coding",d:"Build and run apps in the browser with an AI helper. Free starter plan.",u:"https://replit.com"},
+{n:"Zed",g:"Coding",d:"Fast free code editor. You can connect your own AI key.",u:"https://zed.dev"},
+{n:"Groq",g:"Models & APIs",d:"Very fast free API for Llama and other models. Get a key in the console.",u:"https://console.groq.com"},
+{n:"Cerebras",g:"Models & APIs",d:"Very fast free API for open models.",u:"https://cloud.cerebras.ai"},
+{n:"Google AI Studio",g:"Models & APIs",d:"Free Gemini API and a place to try prompts. Good for long documents.",u:"https://aistudio.google.com"},
+{n:"OpenRouter",g:"Models & APIs",d:"One key for many models, including several marked free.",u:"https://openrouter.ai"},
+{n:"Mistral",g:"Models & APIs",d:"Mistral models through a free API tier and the Le Chat app.",u:"https://console.mistral.ai"},
+{n:"GitHub Models",g:"Models & APIs",d:"Try AI models for free with your GitHub account.",u:"https://github.com/marketplace/models"},
+{n:"Hugging Face",g:"Models & APIs",d:"Huge library of open models, datasets and free demo spaces.",u:"https://huggingface.co"},
+{n:"Ollama",g:"Models & APIs",d:"Run AI models on your own computer for free, with no internet needed.",u:"https://ollama.com"},
+{n:"Claude",g:"Chat & Study",d:"AI chat with a free plan. Good for writing, planning and long reasoning.",u:"https://claude.ai"},
+{n:"Gemini",g:"Chat & Study",d:"Google's AI chat app with a free plan.",u:"https://gemini.google.com"},
+{n:"Perplexity",g:"Chat & Study",d:"AI search that answers with links to its sources.",u:"https://www.perplexity.ai"},
+{n:"NotebookLM",g:"Chat & Study",d:"Upload your notes and ask questions that it answers from them.",u:"https://notebooklm.google.com"},
+{n:"Google Stitch",g:"Design",d:"Make app and web screens from a text prompt, then export the design.",u:"https://stitch.withgoogle.com"}
+];
+var G=["All","Coding","Models & APIs","Chat & Study","Design"],cur="All";
+function $(i){return document.getElementById(i)}
+function chips(){var c=$("p78chips");c.innerHTML="";
+ G.forEach(function(g){var b=document.createElement("div");b.className="p78chip"+(g===cur?" on":"");b.textContent=g;
+  b.onclick=function(){cur=g;chips();render()};c.appendChild(b)})}
+function render(){var q=$("p78q").value.toLowerCase().trim(),l=$("p78list"),n=0;l.innerHTML="";
+ T.forEach(function(t){
+  if((cur==="All"||t.g===cur)&&(!q||(t.n+" "+t.d+" "+t.g).toLowerCase().indexOf(q)>-1)){
+   var a=document.createElement("a");a.className="p78c";a.href=t.u;a.target="_blank";a.rel="noopener noreferrer";
+   var h=document.createElement("h4");h.textContent=t.n;
+   var s=document.createElement("small");s.textContent=t.d;
+   var i=document.createElement("i");i.textContent=t.g;
+   var e=document.createElement("em");e.textContent="Open \u2197";
+   a.appendChild(h);a.appendChild(s);a.appendChild(e);a.appendChild(i);l.appendChild(a);n++}});
+ if(!n){var d=document.createElement("div");d.id="p78none";d.textContent="No tool found. Try another word.";l.appendChild(d)}}
+function openBox(){$("p78box").className="on";chips();render()}
+function closeBox(){$("p78box").className=""}
+$("p78x").onclick=closeBox;
+$("p78q").oninput=render;
+$("p78box").onclick=function(e){if(e.target===$("p78box"))closeBox()};
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeBox()});
+function place(){
+ var top=$("p73top"),x=$("p73x"),chat=$("p73chat");
+ if(!top||!x)return;
+ var b=$("p78btn");
+ if(!b){b=document.createElement("button");b.id="p78btn";b.textContent="Free Tools";b.onclick=openBox;top.insertBefore(b,x)}
+ b.style.display=(chat&&chat.style.display==="flex")?"none":"";
+}
+setInterval(place,700);
+})();
+</script>
+"""
+try:
+    _p78e = PAGE.rfind("</body>")
+    if _p78e >= 0 and 'id="oqp78js"' not in PAGE:
+        PAGE = PAGE[:_p78e] + _P78_HTML + PAGE[_p78e:]
+    print("Pack 78 ready")
+except Exception as _e78:
+    print("Pack 78 failed:", _e78)
+# ================= END PACK 78 =================
+# ================= PACK 79: Free AI Tools list on the /tools page =================
+_P79_BTN = r"""
+<script id="oqp79js">
+(function(){
+function add(){
+ if(document.getElementById("p79btn"))return;
+ var b=document.createElement("button");b.id="p79btn";b.type="button";b.textContent="Free AI Tools";
+ b.onclick=function(){if(window.p78open)window.p78open()};
+ var s=document.querySelector('input[placeholder^="Search tools"]');
+ if(s&&s.parentNode){
+  b.style.cssText="display:block;width:100%;margin:0 0 10px;padding:11px;border:0;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;font-weight:700;font-size:14px;cursor:pointer";
+  s.parentNode.insertBefore(b,s);
+ }else{
+  b.style.cssText="position:fixed;top:14px;right:150px;z-index:99990;padding:9px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;font-weight:700;font-size:13px;cursor:pointer";
+  document.body.appendChild(b);
+ }
+}
+add();setInterval(add,1000);
+})();
+</script>
+"""
+try:
+    from flask import request as _p79req
+
+    @app.after_request
+    def _p79_inject(resp):
+        try:
+            if (_p79req.path.rstrip("/") == "/tools" and resp.status_code == 200
+                    and "text/html" in (resp.content_type or "") and not resp.direct_passthrough):
+                html = resp.get_data(as_text=True)
+                i = html.rfind("</body>")
+                if i >= 0 and 'id="oqp79js"' not in html and "_P78_HTML" in globals():
+                    box = globals()["_P78_HTML"].replace(
+                        '$("p78x").onclick=closeBox;',
+                        'window.p78open=openBox;$("p78x").onclick=closeBox;')
+                    resp.set_data(html[:i] + box + _P79_BTN + html[i:])
+        except Exception as ex:
+            print("Pack 79 inject failed:", ex)
+        return resp
+
+    print("Pack 79 ready")
+except Exception as _e79:
+    print("Pack 79 failed:", _e79)
+# ================= END PACK 79 =================
+# ================= PACK 80: big Free AI Tools card at the top of AI Pro =================
+_P80_HTML = r"""
+<script id="oqp80js">
+(function(){
+function openTools(){
+ if(window.p78open){window.p78open();return}
+ var b=document.getElementById("p78btn");if(b)b.click();
+}
+function add(){
+ var l=document.getElementById("p73list");
+ if(!l||l.querySelector("#p80card"))return;
+ var c=document.createElement("div");c.id="p80card";
+ c.style.cssText="grid-column:1/-1;cursor:pointer;padding:16px 18px;border-radius:16px;background:linear-gradient(135deg,#7c6cff,#e056fd);color:#fff;box-shadow:0 8px 24px rgba(124,108,255,.35)";
+ var t=document.createElement("div");t.textContent="Free AI Tools";t.style.cssText="font-size:17px;font-weight:800;margin-bottom:4px";
+ var s=document.createElement("div");s.textContent="Coding, APIs, study and design tools with free plans. Tap to see the list.";s.style.cssText="font-size:12.5px;opacity:.92;line-height:1.4";
+ c.appendChild(t);c.appendChild(s);
+ c.onclick=openTools;
+ l.insertBefore(c,l.firstChild);
+}
+setInterval(add,500);
+})();
+</script>
+"""
+try:
+    _p80e = PAGE.rfind("</body>")
+    if _p80e >= 0 and 'id="oqp80js"' not in PAGE:
+        PAGE = PAGE[:_p80e] + _P80_HTML + PAGE[_p80e:]
+    print("Pack 80 ready")
+except Exception as _e80:
+    print("Pack 80 failed:", _e80)
+# ================= END PACK 80 =================
 def _db_why():
     try:
         import psycopg
