@@ -31036,6 +31036,7 @@ except Exception as _e77:
 # ================= PACK 78: Free AI Tools list inside the agents panel =================
 _P78_HTML = r"""
 <style id="oqp78css">
+#p78btn,#p80card,#p79btn{display:none!important}
 #p78btn{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:10px;padding:8px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
 #p78btn:hover{background:rgba(255,255,255,.2)}
 #p78box{display:none;position:fixed;inset:0;z-index:100000;background:rgba(5,5,14,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:14px}
