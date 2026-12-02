@@ -30974,6 +30974,70 @@ try:
 except Exception as _e76:
     print("Pack 76 failed:", _e76)
 # ================= END PACK 76 =================
+# ================= PACK 77: free AI providers with automatic fallback =================
+try:
+    import os as _p77os, time as _p77t
+
+    _P77_PROVIDERS = [
+        {"id": "groq", "url": "https://api.groq.com/openai/v1/chat/completions", "env": "GROQ_API_KEY",
+         "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]},
+        {"id": "cerebras", "url": "https://api.cerebras.ai/v1/chat/completions", "env": "CEREBRAS_API_KEY",
+         "models": ["llama-3.3-70b", "llama3.1-8b"]},
+        {"id": "gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "env": "GEMINI_API_KEY",
+         "models": ["gemini-2.5-flash", "gemini-2.0-flash"]},
+        {"id": "openrouter", "url": "https://openrouter.ai/api/v1/chat/completions", "env": "OPENROUTER_API_KEY",
+         "models": ["meta-llama/llama-3.3-70b-instruct:free", "mistralai/mistral-small-3.2-24b-instruct:free"]},
+        {"id": "mistral", "url": "https://api.mistral.ai/v1/chat/completions", "env": "MISTRAL_API_KEY",
+         "models": ["mistral-small-latest"]},
+    ]
+    _p77_cool = {}
+
+    def _p77_key(p):
+        if p["id"] == "groq":
+            f = globals().get("_p73_key")
+            return f() if f else _p77os.environ.get("GROQ_API_KEY", "").strip()
+        return _p77os.environ.get(p["env"], "").strip()
+
+    def _p77_chat(system, msgs):
+        errs = []
+        for p in _P77_PROVIDERS:
+            key = _p77_key(p)
+            if not key:
+                continue
+            if _p77_cool.get(p["id"], 0) > _p77t.time():
+                continue
+            models = list(p["models"])
+            ov = _p77os.environ.get("P77_MODEL_" + p["id"].upper(), "").strip()
+            if ov:
+                models.insert(0, ov)
+            for m in models:
+                try:
+                    out = _p73_http(p["url"], key, {
+                        "model": m,
+                        "messages": [{"role": "system", "content": system}] + msgs,
+                        "temperature": 0.6,
+                        "max_tokens": 2000,
+                    })
+                    txt = out["choices"][0]["message"].get("content") or ""
+                    if txt.strip():
+                        return txt
+                except Exception as e:
+                    s = str(e)
+                    errs.append(p["id"] + ":" + s[:60])
+                    print("Pack 77:", p["id"], m, s[:160])
+                    if "429" in s:
+                        _p77_cool[p["id"]] = _p77t.time() + 60
+                        break
+        raise RuntimeError("no provider worked: " + " | ".join(errs)[:200])
+
+    def _p73_call(key, system, msgs):
+        return _p77_chat(system, msgs)
+
+    _p77_on = [p["id"] for p in _P77_PROVIDERS if _p77_key(p)]
+    print("Pack 77 ready. Providers with keys:", ", ".join(_p77_on) or "none")
+except Exception as _e77:
+    print("Pack 77 failed:", _e77)
+# ================= END PACK 77 =================
 def _db_why():
     try:
         import psycopg
