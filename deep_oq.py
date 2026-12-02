@@ -31506,6 +31506,37 @@ try:
 except Exception as _e84:
     print("Pack 84 failed:", _e84)
 # ================= END PACK 84 =================
+# ================= PACK 85: browser test page /pack82/test =================
+# Paste BELOW Pack 83. Then open:  https://deep-oq.onrender.com/pack82/test?q=सूरदास कौन थे?
+# Optional: add &p=openrouter  (or gemini / groq / mistral) to force one provider for the test.
+try:
+    from flask import request as _p85req, Response as _p85resp
+    import json as _p85json, os as _p85os
+
+    @app.route("/pack82/test", methods=["GET"])
+    def _p85_test():
+        q = (_p85req.args.get("q") or "Say hello in Hindi in one sentence.").strip()[:500]
+        only = (_p85req.args.get("p") or "").strip().lower()
+        old = _p85os.environ.get("PACK82_ORDER")
+        try:
+            if only in _P82:
+                _p85os.environ["PACK82_ORDER"] = only
+            r = p82_chat([{"role": "user", "content": q}], max_tokens=400)
+            out = {"ok": True, "provider": r["provider"], "model": r["model"], "reply": r["text"]}
+        except Exception as e:
+            out = {"ok": False, "error": str(e)[:600]}
+        finally:
+            if only in _P82:
+                if old is None:
+                    _p85os.environ.pop("PACK82_ORDER", None)
+                else:
+                    _p85os.environ["PACK82_ORDER"] = old
+        return _p85resp(_p85json.dumps(out, ensure_ascii=False, indent=2), mimetype="application/json; charset=utf-8")
+
+    print("Pack 85 ready: /pack82/test")
+except Exception as _e85:
+    print("Pack 85 failed:", _e85)
+# ================= END PACK 85 =================
 
 def _db_why():
     try:
