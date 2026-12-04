@@ -32451,7 +32451,624 @@ try:
         print("Pack 91 (voice): no Flask 'app' found, skipped")
 except Exception as _e91v:
     print("Pack 91 (voice) failed:", _e91v)
-# ================= END PACK 91 (VOICE) =================# ================= PACK 95: 1000+ AI tools (prompt-based, run on YOUR AI key) =================
+# ================= END PACK 91 (VOICE) =================
+# ================= PACK 94: 1000+ tools (convert, text, numbers, money, dates, utility) =================
+# Paste at the VERY BOTTOM of deep_oq.py, below Pack 93. Paste the whole file in one go.
+# Uses Pack 93's route: POST /api/tool  {"tool": "conv_km_to_mile", "input": "5"}
+# New list route:       GET  /api/tools  (add ?q=word to search)
+try:
+    import re as _p94re, math as _p94math, hashlib as _p94hash, base64 as _p94b64
+    import datetime as _p94dt, secrets as _p94sec, uuid as _p94uuid, statistics as _p94stat
+    import urllib.parse as _p94url, string as _p94str, calendar as _p94cal, random as _p94rnd
+
+    _p94_app = globals().get("app")
+    _P94 = {}        # tool name -> function(text) -> dict
+    _P94_CAT = {}    # tool name -> category
+
+    def _p94_fmt(x):
+        try:
+            return float(f"{x:.10g}")
+        except Exception:
+            return x
+
+    def _p94_nums(s):
+        return [float(v) for v in _p94re.findall(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", str(s))][:2000]
+
+    def _p94_n(t, k=1):
+        v = _p94_nums(t)
+        if len(v) < k:
+            raise ValueError("send at least %d number(s)" % k)
+        return v
+
+    def _p94_int(t, lo=None, hi=None):
+        n = int(_p94_n(t)[0])
+        if (lo is not None and n < lo) or (hi is not None and n > hi):
+            raise ValueError("number must be between %s and %s" % (lo, hi))
+        return n
+
+    def _p94_reg(cat, name, fn):
+        def safe(text):
+            try:
+                return fn(str(text)[:5000])
+            except Exception as e:
+                return {"error": type(e).__name__ + ": " + str(e)[:120]}
+        _P94[name] = safe
+        _P94_CAT[name] = cat
+
+    # ---------------------------------------------------------------- 1. UNIT CONVERSIONS (924 tools)
+    _P94_UNITS = {
+        "length": {"mm": 0.001, "cm": 0.01, "dm": 0.1, "m": 1.0, "km": 1000.0, "inch": 0.0254,
+                   "ft": 0.3048, "yard": 0.9144, "mile": 1609.344, "nmi": 1852.0,
+                   "micron": 1e-6, "mil": 2.54e-5, "furlong": 201.168, "league": 4828.032},
+        "mass": {"mg": 1e-6, "g": 0.001, "kg": 1.0, "tonne": 1000.0, "oz": 0.028349523125,
+                 "lb": 0.45359237, "stone": 6.35029318, "carat": 0.0002, "quintal": 100.0,
+                 "tola": 0.0116638038, "ton_us": 907.18474},
+        "volume": {"ml": 0.001, "l": 1.0, "m3": 1000.0, "cm3": 0.001, "tsp": 0.00492892159375,
+                   "tbsp": 0.01478676478125, "floz": 0.0295735295625, "cup": 0.2365882365,
+                   "pint": 0.473176473, "quart": 0.946352946, "gallon": 3.785411784,
+                   "barrel": 158.987294928},
+        "area": {"sqmm": 1e-6, "sqcm": 1e-4, "sqm": 1.0, "sqkm": 1e6, "sqin": 6.4516e-4,
+                 "sqft": 0.09290304, "sqyd": 0.83612736, "sqmile": 2589988.110336,
+                 "acre": 4046.8564224, "hectare": 10000.0},
+        "speed": {"mps": 1.0, "kmh": 1 / 3.6, "mph": 0.44704, "knot": 0.514444444,
+                  "fps": 0.3048, "mach": 340.29},
+        "time": {"ms": 0.001, "sec": 1.0, "min": 60.0, "hour": 3600.0, "day": 86400.0,
+                 "week": 604800.0, "month": 2629800.0, "year": 31557600.0, "decade": 315576000.0},
+        "data": {"bit": 1.0, "byte": 8.0, "kb": 8e3, "mb": 8e6, "gb": 8e9, "tb": 8e12, "pb": 8e15,
+                 "kib": 8192.0, "mib": 8 * 1048576.0, "gib": 8 * 1073741824.0,
+                 "tib": 8 * 1099511627776.0},
+        "energy": {"j": 1.0, "kj": 1e3, "mj": 1e6, "cal": 4.184, "kcal": 4184.0, "wh": 3600.0,
+                   "kwh": 3.6e6, "btu": 1055.05585},
+        "pressure": {"pa": 1.0, "kpa": 1e3, "mpa": 1e6, "bar": 1e5, "atm": 101325.0,
+                     "psi": 6894.757293168, "mmhg": 133.322387415, "torr": 133.322368421},
+        "power": {"w": 1.0, "kw": 1e3, "mw": 1e6, "hp": 745.69987158, "btuh": 0.29307107},
+        "angle": {"deg": 1.0, "rad": 180 / _p94math.pi, "grad": 0.9, "turn": 360.0, "arcmin": 1 / 60},
+        "frequency": {"hz": 1.0, "khz": 1e3, "mhz": 1e6, "ghz": 1e9, "rpm": 1 / 60},
+        "force": {"n": 1.0, "kn": 1e3, "lbf": 4.4482216152605, "kgf": 9.80665, "dyne": 1e-5},
+    }
+
+    def _p94_mk_conv(a, b, fa, fb):
+        def f(text):
+            v = _p94_n(text)[0]
+            return {"input": v, "from": a, "to": b, "result": _p94_fmt(v * fa / fb)}
+        return f
+
+    for _cat, _tbl in _P94_UNITS.items():
+        for _a, _fa in _tbl.items():
+            for _b, _fb in _tbl.items():
+                if _a != _b:
+                    _p94_reg("convert", "conv_%s_to_%s" % (_a, _b), _p94_mk_conv(_a, _b, _fa, _fb))
+
+    def _p94_to_c(v, u):
+        return v if u == "c" else ((v - 32) * 5 / 9 if u == "f" else v - 273.15)
+
+    def _p94_from_c(c, u):
+        return c if u == "c" else (c * 9 / 5 + 32 if u == "f" else c + 273.15)
+
+    def _p94_mk_temp(a, b):
+        def f(text):
+            v = _p94_n(text)[0]
+            return {"input": v, "from": a, "to": b, "result": _p94_fmt(_p94_from_c(_p94_to_c(v, a), b))}
+        return f
+
+    for _a in "cfk":
+        for _b in "cfk":
+            if _a != _b:
+                _p94_reg("convert", "conv_%s_to_%s" % (_a, _b), _p94_mk_temp(_a, _b))
+
+    _P94_ALIAS = {"miles": "mile", "meter": "m", "meters": "m", "metre": "m", "kilometer": "km",
+                  "kilometers": "km", "feet": "ft", "foot": "ft", "inches": "inch", "in": "inch",
+                  "pounds": "lb", "pound": "lb", "kilogram": "kg", "kilograms": "kg", "gram": "g",
+                  "grams": "g", "liter": "l", "liters": "l", "litre": "l", "litres": "l",
+                  "celsius": "c", "fahrenheit": "f", "kelvin": "k", "second": "sec", "seconds": "sec",
+                  "minute": "min", "minutes": "min", "hours": "hour", "hr": "hour", "days": "day",
+                  "weeks": "week", "months": "month", "years": "year", "mi": "mile", "yd": "yard",
+                  "ounce": "oz", "ounces": "oz", "gallons": "gallon", "cups": "cup", "acres": "acre",
+                  "km/h": "kmh", "kph": "kmh", "knots": "knot", "degrees": "deg", "radians": "rad",
+                  "watt": "w", "watts": "w", "kilowatt": "kw", "horsepower": "hp", "newton": "n"}
+
+    def _p94_convert(text):
+        m = _p94re.match(r"\s*(-?\d+(?:\.\d+)?)\s*([A-Za-z_0-9/]+)\s+(?:to|in|into)\s+([A-Za-z_0-9/]+)\s*$",
+                         text, _p94re.I)
+        if not m:
+            raise ValueError("use it like: 5 km to mile")
+        v = m.group(1)
+        a = _P94_ALIAS.get(m.group(2).lower(), m.group(2).lower())
+        b = _P94_ALIAS.get(m.group(3).lower(), m.group(3).lower())
+        if a == b:
+            return {"input": float(v), "from": a, "to": b, "result": float(v)}
+        name = "conv_%s_to_%s" % (a, b)
+        if name not in _P94:
+            raise ValueError("unknown or incompatible units: %s -> %s" % (a, b))
+        return _P94[name](v)
+
+    # ---------------------------------------------------------------- 2. TEXT TOOLS (51 tools)
+    def _p94_words(t):
+        return _p94re.findall(r"[A-Za-z0-9]+", t)
+
+    def _p94_camel(t):
+        w = _p94_words(t)
+        return (w[0].lower() + "".join(x.capitalize() for x in w[1:])) if w else ""
+
+    _P94_MORSE = {"A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.", "G": "--.",
+                  "H": "....", "I": "..", "J": ".---", "K": "-.-", "L": ".-..", "M": "--", "N": "-.",
+                  "O": "---", "P": ".--.", "Q": "--.-", "R": ".-.", "S": "...", "T": "-", "U": "..-",
+                  "V": "...-", "W": ".--", "X": "-..-", "Y": "-.--", "Z": "--..", "0": "-----",
+                  "1": ".----", "2": "..---", "3": "...--", "4": "....-", "5": ".....", "6": "-....",
+                  "7": "--...", "8": "---..", "9": "----."}
+    _P94_UNMORSE = {v: k for k, v in _P94_MORSE.items()}
+
+    def _p94_morse_enc(t):
+        words = []
+        for w in t.upper().split():
+            words.append(" ".join(_P94_MORSE[c] for c in w if c in _P94_MORSE))
+        return " / ".join(words)
+
+    def _p94_morse_dec(t):
+        out = []
+        for w in t.strip().split("/"):
+            out.append("".join(_P94_UNMORSE.get(c, "?") for c in w.split()))
+        return " ".join(out)
+
+    def _p94_rot13(t):
+        import codecs
+        return codecs.encode(t, "rot_13")
+
+    def _p94_freq(t):
+        d = {}
+        for c in t:
+            if not c.isspace():
+                d[c] = d.get(c, 0) + 1
+        return dict(sorted(d.items(), key=lambda kv: -kv[1])[:10])
+
+    def _p94_pal(t):
+        c = _p94re.sub(r"[^a-z0-9]", "", t.lower())
+        return bool(c) and c == c[::-1]
+
+    _P94_TEXT = {
+        "upper": lambda t: t.upper(),
+        "lower": lambda t: t.lower(),
+        "title": lambda t: t.title(),
+        "capitalize": lambda t: t.capitalize(),
+        "swapcase": lambda t: t.swapcase(),
+        "reverse": lambda t: t[::-1],
+        "trim": lambda t: t.strip(),
+        "remove_spaces": lambda t: "".join(t.split()),
+        "collapse_spaces": lambda t: " ".join(t.split()),
+        "sort_words": lambda t: " ".join(sorted(t.split(), key=str.lower)),
+        "unique_words": lambda t: " ".join(dict.fromkeys(t.split())),
+        "sort_lines": lambda t: "\n".join(sorted(t.splitlines(), key=str.lower)),
+        "reverse_words": lambda t: " ".join(reversed(t.split())),
+        "slug": lambda t: _p94re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-"),
+        "snake_case": lambda t: "_".join(w.lower() for w in _p94_words(t)),
+        "kebab_case": lambda t: "-".join(w.lower() for w in _p94_words(t)),
+        "camel_case": _p94_camel,
+        "pascal_case": lambda t: "".join(w.capitalize() for w in _p94_words(t)),
+        "constant_case": lambda t: "_".join(w.upper() for w in _p94_words(t)),
+        "base64_encode": lambda t: _p94b64.b64encode(t.encode()).decode(),
+        "base64_decode": lambda t: _p94b64.b64decode(t.encode()).decode("utf-8", "replace"),
+        "url_encode": lambda t: _p94url.quote(t, safe=""),
+        "url_decode": lambda t: _p94url.unquote(t),
+        "hex_encode": lambda t: t.encode().hex(),
+        "hex_decode": lambda t: bytes.fromhex("".join(t.split())).decode("utf-8", "replace"),
+        "binary_encode": lambda t: " ".join(format(b, "08b") for b in t.encode()),
+        "binary_decode": lambda t: bytes(int(x, 2) for x in t.split()).decode("utf-8", "replace"),
+        "rot13": _p94_rot13,
+        "morse_encode": _p94_morse_enc,
+        "morse_decode": _p94_morse_dec,
+        "length": lambda t: len(t),
+        "word_count": lambda t: len(t.split()),
+        "line_count": lambda t: len(t.splitlines()),
+        "sentence_count": lambda t: len([s for s in _p94re.split(r"[.!?।]+", t) if s.strip()]),
+        "vowel_count": lambda t: sum(1 for c in t.lower() if c in "aeiou"),
+        "consonant_count": lambda t: sum(1 for c in t.lower() if c.isalpha() and c not in "aeiou"),
+        "digit_count": lambda t: sum(1 for c in t if c.isdigit()),
+        "letter_count": lambda t: sum(1 for c in t if c.isalpha()),
+        "is_palindrome": _p94_pal,
+        "char_frequency": _p94_freq,
+        "longest_word": lambda t: max(t.split(), key=len) if t.split() else "",
+        "shortest_word": lambda t: min(t.split(), key=len) if t.split() else "",
+        "avg_word_length": lambda t: _p94_fmt(sum(len(w) for w in t.split()) / max(1, len(t.split()))),
+    }
+    for _n, _f in _P94_TEXT.items():
+        _p94_reg("text", _n, (lambda f: lambda t: {"result": f(t)})(_f))
+
+    for _h in ("md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3_256", "sha3_512"):
+        _p94_reg("text", _h, (lambda h: lambda t: {"result": _p94hash.new(h, t.encode()).hexdigest()})(_h))
+
+    # ---------------------------------------------------------------- 3. NUMBER TOOLS (47 tools)
+    def _p94_isprime(n):
+        if n < 2:
+            return False
+        if n < 4:
+            return True
+        if n % 2 == 0:
+            return False
+        i = 3
+        while i * i <= n:
+            if n % i == 0:
+                return False
+            i += 2
+        return True
+
+    def _p94_nextprime(t):
+        n = _p94_int(t, 0, 10 ** 12) + 1
+        while not _p94_isprime(n):
+            n += 1
+        return n
+
+    def _p94_pfactors(t):
+        n = _p94_int(t, 2, 10 ** 12)
+        out, d = [], 2
+        while d * d <= n:
+            while n % d == 0:
+                out.append(d)
+                n //= d
+            d += 1
+        if n > 1:
+            out.append(n)
+        return out
+
+    def _p94_divisors(t):
+        n = _p94_int(t, 1, 10 ** 10)
+        small, large = [], []
+        i = 1
+        while i * i <= n:
+            if n % i == 0:
+                small.append(i)
+                if i != n // i:
+                    large.append(n // i)
+            i += 1
+        return small + large[::-1]
+
+    def _p94_fib(t):
+        n = _p94_int(t, 0, 5000)
+        a, b = 0, 1
+        for _ in range(n):
+            a, b = b, a + b
+        return str(a)
+
+    _P94_ROMAN = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+                  (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+
+    def _p94_roman(t):
+        n = _p94_int(t, 1, 3999)
+        out = ""
+        for v, s in _P94_ROMAN:
+            while n >= v:
+                out += s
+                n -= v
+        return out
+
+    def _p94_from_roman(t):
+        vals = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+        s = t.strip().upper()
+        if not s or any(c not in vals for c in s):
+            raise ValueError("not a roman numeral")
+        total = 0
+        for i, c in enumerate(s):
+            v = vals[c]
+            total += -v if i + 1 < len(s) and vals[s[i + 1]] > v else v
+        return total
+
+    def _p94_ints(t, k=1):
+        return [int(x) for x in _p94_n(t, k)]
+
+    def _p94_round(t):
+        v = _p94_n(t)
+        return round(v[0], int(v[1])) if len(v) > 1 else round(v[0])
+
+    def _p94_mode(t):
+        return _p94stat.mode(_p94_n(t))
+
+    _P94_NUM = {
+        "sum": lambda t: _p94_fmt(sum(_p94_n(t))),
+        "average": lambda t: _p94_fmt(sum(_p94_n(t)) / len(_p94_n(t))),
+        "min": lambda t: min(_p94_n(t)),
+        "max": lambda t: max(_p94_n(t)),
+        "median": lambda t: _p94_fmt(_p94stat.median(_p94_n(t))),
+        "mode": _p94_mode,
+        "range": lambda t: _p94_fmt(max(_p94_n(t)) - min(_p94_n(t))),
+        "product": lambda t: _p94_fmt(_p94math.prod(_p94_n(t))),
+        "count": lambda t: len(_p94_nums(t)),
+        "sort_asc": lambda t: sorted(_p94_n(t)),
+        "sort_desc": lambda t: sorted(_p94_n(t), reverse=True),
+        "std_dev": lambda t: _p94_fmt(_p94stat.pstdev(_p94_n(t))),
+        "variance": lambda t: _p94_fmt(_p94stat.pvariance(_p94_n(t))),
+        "square": lambda t: _p94_fmt(_p94_n(t)[0] ** 2),
+        "cube": lambda t: _p94_fmt(_p94_n(t)[0] ** 3),
+        "sqrt": lambda t: _p94_fmt(_p94math.sqrt(_p94_n(t)[0])),
+        "cbrt": lambda t: _p94_fmt(_p94math.copysign(abs(_p94_n(t)[0]) ** (1 / 3), _p94_n(t)[0])),
+        "abs": lambda t: abs(_p94_n(t)[0]),
+        "negate": lambda t: -_p94_n(t)[0],
+        "round": _p94_round,
+        "floor": lambda t: _p94math.floor(_p94_n(t)[0]),
+        "ceil": lambda t: _p94math.ceil(_p94_n(t)[0]),
+        "reciprocal": lambda t: _p94_fmt(1 / _p94_n(t)[0]),
+        "percent_of": lambda t: _p94_fmt(_p94_n(t, 2)[0] / 100 * _p94_n(t, 2)[1]),
+        "percent_change": lambda t: _p94_fmt((_p94_n(t, 2)[1] - _p94_n(t, 2)[0]) / _p94_n(t, 2)[0] * 100),
+        "is_even": lambda t: _p94_int(t) % 2 == 0,
+        "is_odd": lambda t: _p94_int(t) % 2 == 1,
+        "is_prime": lambda t: _p94_isprime(_p94_int(t, -10 ** 12, 10 ** 12)),
+        "next_prime": _p94_nextprime,
+        "prime_factors": _p94_pfactors,
+        "divisors": _p94_divisors,
+        "factorial": lambda t: str(_p94math.factorial(_p94_int(t, 0, 1000))),
+        "fibonacci": _p94_fib,
+        "gcd": lambda t: _p94math.gcd(*_p94_ints(t, 2)),
+        "lcm": lambda t: _p94math.lcm(*_p94_ints(t, 2)),
+        "digit_sum": lambda t: sum(int(c) for c in str(abs(_p94_int(t)))),
+        "reverse_number": lambda t: int(str(abs(_p94_int(t)))[::-1]) * (-1 if _p94_int(t) < 0 else 1),
+        "is_palindrome_number": lambda t: str(abs(_p94_int(t))) == str(abs(_p94_int(t)))[::-1],
+        "to_binary": lambda t: bin(_p94_int(t))[2:] if _p94_int(t) >= 0 else "-" + bin(_p94_int(t))[3:],
+        "to_hex": lambda t: format(_p94_int(t), "x"),
+        "to_octal": lambda t: format(_p94_int(t), "o"),
+        "from_binary": lambda t: int(t.strip(), 2),
+        "from_hex": lambda t: int(t.strip().lower().replace("0x", ""), 16),
+        "from_octal": lambda t: int(t.strip(), 8),
+        "roman": _p94_roman,
+        "from_roman": _p94_from_roman,
+    }
+    for _n, _f in _P94_NUM.items():
+        _p94_reg("number", _n, (lambda f: lambda t: {"result": f(t)})(_f))
+
+    # ---------------------------------------------------------------- 4. MONEY + HEALTH (9 tools)
+    def _p94_si(t):
+        p, r, y = _p94_n(t, 3)[:3]
+        i = p * r * y / 100
+        return {"interest": _p94_fmt(i), "total": _p94_fmt(p + i)}
+
+    def _p94_ci(t):
+        v = _p94_n(t, 3)
+        p, r, y = v[:3]
+        n = v[3] if len(v) > 3 else 1
+        total = p * (1 + r / (100 * n)) ** (n * y)
+        return {"interest": _p94_fmt(total - p), "total": _p94_fmt(total)}
+
+    def _p94_emi(t):
+        p, rate, yrs = _p94_n(t, 3)[:3]
+        r, n = rate / 12 / 100, yrs * 12
+        emi = p / n if r == 0 else p * r * (1 + r) ** n / ((1 + r) ** n - 1)
+        return {"monthly_emi": _p94_fmt(emi), "total_payment": _p94_fmt(emi * n),
+                "total_interest": _p94_fmt(emi * n - p)}
+
+    def _p94_gst_add(t):
+        a, r = _p94_n(t, 2)[:2]
+        return {"gst": _p94_fmt(a * r / 100), "total": _p94_fmt(a * (1 + r / 100))}
+
+    def _p94_gst_remove(t):
+        a, r = _p94_n(t, 2)[:2]
+        base = a / (1 + r / 100)
+        return {"base": _p94_fmt(base), "gst": _p94_fmt(a - base)}
+
+    def _p94_discount(t):
+        p, d = _p94_n(t, 2)[:2]
+        return {"discount": _p94_fmt(p * d / 100), "final_price": _p94_fmt(p * (1 - d / 100))}
+
+    def _p94_bmi(t):
+        kg, cm = _p94_n(t, 2)[:2]
+        b = kg / ((cm / 100) ** 2)
+        cat = ("underweight" if b < 18.5 else "normal" if b < 25 else "overweight" if b < 30 else "obese")
+        return {"bmi": _p94_fmt(b), "category": cat}
+
+    def _p94_tip(t):
+        bill, pct = _p94_n(t, 2)[:2]
+        return {"tip": _p94_fmt(bill * pct / 100), "total": _p94_fmt(bill * (1 + pct / 100))}
+
+    def _p94_profit(t):
+        cost, sell = _p94_n(t, 2)[:2]
+        pct = (sell - cost) / cost * 100
+        return {"profit": _p94_fmt(sell - cost), "percent": _p94_fmt(pct)}
+
+    for _n, _f in (("simple_interest", _p94_si), ("compound_interest", _p94_ci), ("emi", _p94_emi),
+                   ("gst_add", _p94_gst_add), ("gst_remove", _p94_gst_remove), ("discount", _p94_discount),
+                   ("bmi", _p94_bmi), ("tip", _p94_tip), ("profit_percent", _p94_profit)):
+        _p94_reg("money_health", _n, _f)
+
+    # ---------------------------------------------------------------- 5. DATE TOOLS (16 tools)
+    _P94_IST = _p94dt.timezone(_p94dt.timedelta(hours=5, minutes=30))
+    _P94_DATE_RE = r"\d{4}-\d{2}-\d{2}"
+
+    def _p94_today():
+        return _p94dt.datetime.now(_P94_IST).date()
+
+    def _p94_dates(t):
+        return [_p94dt.date.fromisoformat(x) for x in _p94re.findall(_P94_DATE_RE, t)]
+
+    def _p94_date1(t):
+        d = _p94_dates(t)
+        return d[0] if d else _p94_today()
+
+    def _p94_t_today(t):
+        n = _p94dt.datetime.now(_P94_IST)
+        return {"date": n.strftime("%A, %d %B %Y"), "time": n.strftime("%I:%M %p"), "iso": n.date().isoformat()}
+
+    def _p94_t_utc(t):
+        return {"utc": _p94dt.datetime.now(_p94dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")}
+
+    def _p94_weekday(t):
+        return {"date": _p94_date1(t).isoformat(), "weekday": _p94_date1(t).strftime("%A")}
+
+    def _p94_between(t):
+        d = _p94_dates(t)
+        if len(d) < 2:
+            raise ValueError("send two dates like 2026-01-01 2026-12-31")
+        return {"days": (d[1] - d[0]).days}
+
+    def _p94_add(sign):
+        def f(t):
+            d = _p94_date1(t)
+            n = _p94_n(_p94re.sub(_P94_DATE_RE, "", t))[0]
+            r = d + _p94dt.timedelta(days=int(n) * sign)
+            return {"result": r.isoformat(), "weekday": r.strftime("%A")}
+        return f
+
+    def _p94_age(t):
+        d = _p94_dates(t)
+        if not d:
+            raise ValueError("send birth date like 2000-05-17")
+        b, n = d[0], _p94_today()
+        y = n.year - b.year - ((n.month, n.day) < (b.month, b.day))
+        m = (n.month - b.month - (n.day < b.day)) % 12
+        last = n.replace(day=1) - _p94dt.timedelta(days=1)
+        days = (n.day - b.day) % (last.day if n.day < b.day else 31)
+        return {"years": y, "months": m, "days": days, "total_days": (n - b).days}
+
+    def _p94_leap(t):
+        y = _p94_int(t, 1, 9999)
+        return {"year": y, "is_leap": _p94cal.isleap(y)}
+
+    def _p94_doy(t):
+        d = _p94_date1(t)
+        return {"date": d.isoformat(), "day_of_year": d.timetuple().tm_yday}
+
+    def _p94_week(t):
+        d = _p94_date1(t)
+        return {"date": d.isoformat(), "iso_week": d.isocalendar()[1]}
+
+    def _p94_until(t):
+        d = _p94_dates(t)
+        if not d:
+            raise ValueError("send a date like 2026-12-31")
+        return {"days_left": (d[0] - _p94_today()).days}
+
+    def _p94_unix_now(t):
+        return {"unix": int(_p94dt.datetime.now(_p94dt.timezone.utc).timestamp())}
+
+    def _p94_unix_to_date(t):
+        ts = _p94_n(t)[0]
+        u = _p94dt.datetime.fromtimestamp(ts, _p94dt.timezone.utc)
+        return {"utc": u.strftime("%Y-%m-%d %H:%M:%S"), "ist": u.astimezone(_P94_IST).strftime("%Y-%m-%d %H:%M:%S")}
+
+    def _p94_date_to_unix(t):
+        d = _p94_date1(t)
+        return {"unix": int(_p94dt.datetime(d.year, d.month, d.day, tzinfo=_p94dt.timezone.utc).timestamp())}
+
+    def _p94_month_days(t):
+        v = _p94_n(t, 2)
+        return {"year": int(v[0]), "month": int(v[1]), "days": _p94cal.monthrange(int(v[0]), int(v[1]))[1]}
+
+    def _p94_ny(t):
+        n = _p94_today()
+        return {"days_left": (_p94dt.date(n.year + 1, 1, 1) - n).days}
+
+    for _n, _f in (("today", _p94_t_today), ("now_utc", _p94_t_utc), ("weekday", _p94_weekday),
+                   ("days_between", _p94_between), ("add_days", _p94_add(1)),
+                   ("subtract_days", _p94_add(-1)), ("age", _p94_age), ("is_leap_year", _p94_leap),
+                   ("day_of_year", _p94_doy), ("week_number", _p94_week), ("days_until", _p94_until),
+                   ("unix_now", _p94_unix_now), ("unix_to_date", _p94_unix_to_date),
+                   ("date_to_unix", _p94_date_to_unix), ("month_days", _p94_month_days),
+                   ("days_until_new_year", _p94_ny)):
+        _p94_reg("date", _n, _f)
+
+    # ---------------------------------------------------------------- 6. UTILITY TOOLS (12 tools)
+    _P94_SYS = _p94rnd.SystemRandom()
+
+    def _p94_items(t):
+        return [x.strip() for x in _p94re.split(r"[,\n]", t) if x.strip()]
+
+    def _p94_randnum(t):
+        v = _p94_nums(t)
+        lo, hi = (int(v[0]), int(v[1])) if len(v) > 1 else (1, int(v[0])) if v else (1, 100)
+        if lo > hi:
+            lo, hi = hi, lo
+        if abs(lo) > 10 ** 12 or abs(hi) > 10 ** 12:
+            raise ValueError("range too large")
+        return {"result": lo + _p94sec.randbelow(hi - lo + 1)}
+
+    def _p94_password(t):
+        v = _p94_nums(t)
+        n = max(4, min(128, int(v[0]))) if v else 16
+        alphabet = _p94str.ascii_letters + _p94str.digits + "!@#$%^&*-_"
+        return {"result": "".join(_p94sec.choice(alphabet) for _ in range(n))}
+
+    def _p94_pin(t):
+        v = _p94_nums(t)
+        n = max(3, min(12, int(v[0]))) if v else 4
+        return {"result": "".join(str(_p94sec.randbelow(10)) for _ in range(n))}
+
+    def _p94_dice(t):
+        v = _p94_nums(t)
+        s = max(2, min(1000, int(v[0]))) if v else 6
+        return {"sides": s, "result": 1 + _p94sec.randbelow(s)}
+
+    def _p94_pick(t):
+        it = _p94_items(t)
+        if not it:
+            raise ValueError("send items separated by commas")
+        return {"result": _p94sec.choice(it)}
+
+    def _p94_shuffle(t):
+        it = _p94_items(t)
+        _P94_SYS.shuffle(it)
+        return {"result": it}
+
+    def _p94_color(t):
+        return {"result": "#%06x" % _p94sec.randbelow(0x1000000)}
+
+    def _p94_ascii(t):
+        return {"result": [ord(c) for c in t[:200]]}
+
+    def _p94_chr(t):
+        return {"result": "".join(chr(int(x)) for x in _p94_nums(t)[:200] if 0 <= int(x) < 1114112)}
+
+    for _n, _f in (("uuid", lambda t: {"result": str(_p94uuid.uuid4())}), ("random_number", _p94_randnum),
+                   ("random_password", _p94_password), ("random_pin", _p94_pin),
+                   ("coin_flip", lambda t: {"result": "heads" if _p94sec.randbelow(2) else "tails"}),
+                   ("dice", _p94_dice), ("pick", _p94_pick), ("shuffle", _p94_shuffle),
+                   ("random_color", _p94_color), ("ascii_code", _p94_ascii),
+                   ("char_from_code", _p94_chr), ("echo", lambda t: {"result": t})):
+        _p94_reg("utility", _n, _f)
+
+    # ---------------------------------------------------------------- 7. META TOOLS (5 tools)
+    def _p94_summary():
+        cats = {}
+        for n, c in _P94_CAT.items():
+            cats[c] = cats.get(c, 0) + 1
+        return cats
+
+    _p94_reg("meta", "convert", _p94_convert)
+    _p94_reg("meta", "count_tools", lambda t: {"total": len(_P94), "by_category": _p94_summary()})
+    _p94_reg("meta", "list_tools", lambda t: {"total": len(_P94), "by_category": _p94_summary()})
+    _p94_reg("meta", "search_tools", lambda t: {"matches": [n for n in sorted(_P94) if t.strip().lower() in n][:50]})
+    _p94_reg("meta", "help", lambda t: {"how": "POST /api/tool with {tool, input}",
+                                         "examples": {"convert": "5 km to mile", "conv_km_to_mile": "5",
+                                                      "emi": "500000 9 5", "bmi": "70 170",
+                                                      "days_between": "2026-01-01 2026-12-31",
+                                                      "random_password": "20", "factorial": "10"},
+                                         "list": "GET /api/tools?q=word"})
+
+    # ---------------------------------------------------------------- 8. HOOK INTO PACK 93 + LIST ROUTE
+    _p94_tools = globals().get("_P93_TOOLS")
+    if _p94_tools is None:
+        _p94_tools = {}
+        globals()["_P93_TOOLS"] = _p94_tools
+    _p94_tools.update(_P94)
+
+    if _p94_app is not None and hasattr(_p94_app, "route"):
+        from flask import request as _p94req, jsonify as _p94jsonify
+        _p94_rules = [r.rule for r in _p94_app.url_map.iter_rules()]
+        if "/api/tools" not in _p94_rules:
+            @_p94_app.route("/api/tools", methods=["GET"])
+            def _p94_list_route():
+                q = (_p94req.args.get("q") or "").strip().lower()
+                names = sorted(n for n in _p94_tools if q in n) if q else sorted(_p94_tools)
+                return _p94jsonify(total=len(_p94_tools), shown=len(names[:2000]), tools=names[:2000])
+        if "/api/tool" not in _p94_rules:       # fallback only if Pack 93 is missing
+            @_p94_app.route("/api/tool", methods=["POST"])
+            def _p94_tool_route():
+                d = _p94req.get_json(silent=True) or {}
+                fn = _p94_tools.get(str(d.get("tool") or ""))
+                if not fn:
+                    return _p94jsonify(error="unknown tool"), 400
+                return _p94jsonify(ok=True, data=fn(d.get("input", "")))
+        print("Pack 94 ready: %d tools. List: GET /api/tools" % len(_P94))
+    else:
+        print("Pack 94: no Flask 'app' found, tools loaded but no routes (%d tools)" % len(_P94))
+except Exception as _e94:
+    print("Pack 94 failed:", _e94)
+# ================= END PACK 94 =================
+# ================= PACK 95: 1000+ AI tools (prompt-based, run on YOUR AI key) =================
 # Paste at the VERY BOTTOM of deep_oq.py, below Pack 94. Paste the whole file in one go.
 # Call:  POST /api/aitool   {"tool": "write_email_polite", "input": "ask my manager for Friday leave"}
 # List:  GET  /api/aitools  (add ?q=word to search)
@@ -32843,6 +33460,506 @@ try:
 except Exception as _e95:
     print("Pack 95 failed:", _e95)
 # ================= END PACK 95 =================
+# ================= PACK 96: OFFLINE MODE (local AI via Ollama, auto-switch) =================
+# Paste at the VERY BOTTOM of deep_oq.py, below Pack 95. Paste the whole file in one go.
+#
+# WHAT IT DOES
+#   - Adds an offline brain: your AI can answer using a model running on YOUR computer (Ollama).
+#   - Pack 95's 1000+ tools automatically use it when internet or the online key fails.
+#   - New endpoints:
+#       GET  /api/offline/status                      -> mode, internet up?, Ollama up?, installed models
+#       POST /api/offline/chat  {"input": "hello"}    -> answer from the local model
+#
+# IMPORTANT (read once)
+#   Offline only works if deep_oq.py runs on YOUR OWN PC (python deep_oq.py).
+#   A Render/Railway server has no access to your PC's Ollama, so it cannot work offline there.
+#
+# ONE-TIME SETUP ON YOUR PC (Windows)
+#   1. Install Ollama from https://ollama.com/download
+#   2. Open Command Prompt and run:   ollama pull llama3.2:3b
+#      (8 GB RAM: llama3.2:3b or qwen2.5:3b.  16 GB+ RAM: llama3.1:8b or qwen2.5:7b)
+#   3. Keep Ollama running, then start deep_oq.py as usual.
+#
+# OPTIONAL SETTINGS (environment variables)
+#   P96_MODE          = auto (default) | online | offline
+#                       auto    -> online when internet works, local model when it does not (or if online fails)
+#                       online  -> never use local model
+#                       offline -> always use local model
+#   P96_OLLAMA_URL    = default http://localhost:11434
+#   P96_OFFLINE_MODEL = default llama3.2:3b  (must match a model you pulled)
+#   P96_OFFLINE_TOKENS= max reply length, default 1000
+try:
+    import os as _p96os, time as _p96time, socket as _p96socket
+
+    _p96_app = globals().get("app")
+
+    def _p96_cfg():
+        mode = _p96os.environ.get("P96_MODE", "auto").strip().lower()
+        if mode not in ("auto", "online", "offline"):
+            mode = "auto"
+        url = (_p96os.environ.get("P96_OLLAMA_URL", "").strip() or "http://localhost:11434").rstrip("/")
+        model = _p96os.environ.get("P96_OFFLINE_MODEL", "").strip() or "llama3.2:3b"
+        try:
+            tokens = int(_p96os.environ.get("P96_OFFLINE_TOKENS", "1000"))
+        except Exception:
+            tokens = 1000
+        return mode, url, model, tokens
+
+    # ---------- INTERNET CHECK (cached 10 seconds) ----------
+    _p96_net = {"t": 0.0, "ok": True}
+
+    def _p96_internet():
+        now = _p96time.time()
+        if now - _p96_net["t"] < 10:
+            return _p96_net["ok"]
+        ok = False
+        for host, port in (("1.1.1.1", 53), ("8.8.8.8", 53)):
+            try:
+                s = _p96socket.create_connection((host, port), timeout=1.5)
+                s.close()
+                ok = True
+                break
+            except Exception:
+                continue
+        _p96_net["t"] = now
+        _p96_net["ok"] = ok
+        return ok
+
+    # ---------- LOCAL MODEL (Ollama) ----------
+    _P96_SYS = ("You are the offline brain of the user's AI assistant. Be accurate, clear and helpful. "
+                "Reply in the same language as the user. If you are unsure of a fact, say so instead of guessing. "
+                "You have no internet access right now, so do not claim to know live or very recent information.")
+
+    def _p96_local(system_text, user_text, history=None):
+        import httpx
+        mode, url, model, tokens = _p96_cfg()
+        msgs = [{"role": "system", "content": system_text}]
+        for h in (history or [])[-10:]:
+            try:
+                role = "assistant" if h.get("role") == "assistant" else "user"
+                msgs.append({"role": role, "content": str(h.get("content", ""))[:3000]})
+            except Exception:
+                continue
+        msgs.append({"role": "user", "content": user_text})
+        r = httpx.post(url + "/api/chat",
+                       json={"model": model, "messages": msgs, "stream": False,
+                             "options": {"temperature": 0.6, "num_predict": tokens}},
+                       timeout=180)
+        if r.status_code == 404:
+            raise RuntimeError("model '%s' not installed. Run: ollama pull %s" % (model, model))
+        r.raise_for_status()
+        return r.json()["message"]["content"]
+
+    def _p96_ollama_status():
+        import httpx
+        mode, url, model, tokens = _p96_cfg()
+        try:
+            r = httpx.get(url + "/api/tags", timeout=3)
+            r.raise_for_status()
+            names = [m.get("name", "") for m in r.json().get("models", [])]
+            return True, names
+        except Exception:
+            return False, []
+
+    # ---------- HYBRID WRAPPER FOR PACK 95 TOOLS ----------
+    _p96_orig = globals().get("_p95_llm")
+
+    if _p96_orig is not None:
+        def _p96_hybrid(instruction, user_text):
+            mode, url, model, tokens = _p96_cfg()
+            sys_text = _P96_SYS + "\n\nTOOL: " + instruction
+            if mode == "offline":
+                return _p96_local(sys_text, user_text)
+            if mode == "online":
+                return _p96_orig(instruction, user_text)
+            # auto
+            if not _p96_internet():
+                print("Pack 96: no internet, using local model", flush=True)
+                return _p96_local(sys_text, user_text)
+            try:
+                return _p96_orig(instruction, user_text)
+            except Exception as e:
+                print("Pack 96: online failed (%s), trying local model" % type(e).__name__, flush=True)
+                try:
+                    return _p96_local(sys_text, user_text)
+                except Exception as e2:
+                    print("Pack 96: local model also failed:", str(e2)[:150], flush=True)
+                    raise e
+
+        globals()["_p95_llm"] = _p96_hybrid   # Pack 95 routes look this name up at call time
+
+    # ---------- ROUTES ----------
+    if _p96_app is not None and hasattr(_p96_app, "route"):
+        from flask import request as _p96req, jsonify as _p96jsonify
+        _p96_rules = [r.rule for r in _p96_app.url_map.iter_rules()]
+
+        if "/api/offline/status" not in _p96_rules:
+            @_p96_app.route("/api/offline/status", methods=["GET"])
+            def _p96_status():
+                mode, url, model, tokens = _p96_cfg()
+                up, names = _p96_ollama_status()
+                have = any(n == model or n.split(":")[0] == model.split(":")[0] for n in names)
+                tip = None
+                if not up:
+                    tip = "Ollama is not running. Install it from https://ollama.com/download and start it."
+                elif not have:
+                    tip = "Model not installed. Run: ollama pull " + model
+                return _p96jsonify(ok=True, mode=mode, internet=_p96_internet(), ollama_running=up,
+                                   offline_model=model, model_installed=have, installed_models=names,
+                                   offline_ready=bool(up and have), tip=tip)
+
+        if "/api/offline/chat" not in _p96_rules:
+            @_p96_app.route("/api/offline/chat", methods=["POST"])
+            def _p96_chat():
+                d = _p96req.get_json(silent=True) or {}
+                text = str(d.get("input") or "").strip()[:6000]
+                if not text:
+                    return _p96jsonify(ok=False, error="send some input text"), 400
+                limiter = globals().get("_p95_allowed")
+                if limiter:
+                    ip = (_p96req.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                          or _p96req.remote_addr or "?")
+                    if not limiter(ip):
+                        return _p96jsonify(ok=False, error="too many requests, wait a minute"), 429
+                hist = d.get("history") if isinstance(d.get("history"), list) else None
+                try:
+                    out = _p96_local(_P96_SYS, text, hist)
+                    return _p96jsonify(ok=True, source="local", result=out)
+                except RuntimeError as e:
+                    return _p96jsonify(ok=False, error=str(e)[:200]), 503
+                except Exception as e:
+                    print("Pack 96 failed:", type(e).__name__, str(e)[:150], flush=True)
+                    return _p96jsonify(ok=False,
+                                       error="Local AI not reachable. Is Ollama running? Try GET /api/offline/status"), 502
+        print("Pack 96 ready: offline mode = %s, model = %s. Check: GET /api/offline/status"
+              % (_p96_cfg()[0], _p96_cfg()[2]))
+    else:
+        print("Pack 96: no Flask 'app' found, routes skipped")
+except Exception as _e96:
+    print("Pack 96 failed:", _e96)
+# ================= END PACK 96 =================
+# ================= PACK 97: OFFLINE AI ON ALL DEVICES (phone, laptop, tablet) =================
+# Paste at the VERY BOTTOM of deep_oq.py, below Pack 96. Paste the whole file in one go.
+# Needs Pack 95 and Pack 96 above it (it reuses them).
+#
+# WHAT IT ADDS
+#   Open  https://YOUR-SITE/offline   on any device. It is an installable app page (PWA) with chat that picks
+#   the best brain automatically, in this order:
+#     1. Your server AI (online)                      -> best quality, needs internet
+#     2. ON-DEVICE AI (runs inside the phone/laptop browser, no internet, no server)  -> download once
+#     3. YOUR PC's local AI (Ollama, Pack 96)         -> works on home Wi-Fi even with no internet
+#
+#   Endpoints: GET /offline, GET /manifest.webmanifest, GET /p97-sw.js, GET /p97-icon.svg,
+#              POST /api/p97/chat {"input": "...", "history": [...]},  GET /api/p97/lan
+#
+# HOW EACH DEVICE GETS OFFLINE
+#   A) Any phone/laptop with a modern browser (Chrome/Edge; newer Safari): open https://YOUR-SITE/offline ONCE
+#      while online, tap "Download offline AI" (one time, roughly 0.4 to 2 GB depending on the model), then
+#      "Install / Add to Home screen". After that it works with NO internet, with no server.
+#      Needs: HTTPS (your Render link is fine) and WebGPU (Chrome/Edge on Android 12+ and laptops; recent iOS only).
+#   B) Phones on the same Wi-Fi as your PC (no internet needed): run deep_oq.py on the PC with host="0.0.0.0"
+#      (change app.run(...) to host="0.0.0.0"), allow it in Windows Firewall, then open the address shown at the
+#      bottom of the /offline page. This uses the Ollama model from Pack 96 on the PC.
+#
+# OPTIONAL SETTINGS: none. (Pack 96 settings still apply: P96_MODE, P96_OFFLINE_MODEL, ...)
+try:
+    import socket as _p97socket
+
+    _p97_app = globals().get("app")
+
+    _P97_HTML = r"""<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/p97-icon.svg" type="image/svg+xml">
+<title>Deep OQ Offline</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f1117;color:#e8eaf0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header{padding:10px 14px;border-bottom:1px solid #232634;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:17px;margin:0;flex:1 1 auto}
+.chip{font-size:12px;padding:3px 9px;border-radius:99px;background:#1c2030;border:1px solid #2b3047}
+.ok{color:#6ee7a0}.bad{color:#ff8b8b}.mid{color:#ffd37a}
+.panel{padding:8px 14px;border-bottom:1px solid #232634;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+select,button,textarea{font:inherit;color:inherit;background:#1c2030;border:1px solid #2b3047;border-radius:10px;padding:8px 10px}
+button{cursor:pointer;background:#3b6cff;border-color:#3b6cff;color:#fff}
+button.sec{background:#1c2030;border-color:#2b3047}
+button:disabled{opacity:.5}
+#bar{height:6px;background:#1c2030;border-radius:4px;overflow:hidden;flex:1 1 100%;display:none}
+#bar i{display:block;height:100%;width:0;background:#3b6cff}
+#ptxt{flex:1 1 100%;font-size:12px;color:#9aa3bd;display:none}
+#log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.user{align-self:flex-end;background:#3b6cff}
+.bot{align-self:flex-start;background:#1c2030;border:1px solid #2b3047}
+.sys{align-self:center;font-size:13px;color:#9aa3bd;text-align:center}
+form{display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #232634}
+textarea{flex:1;resize:none;height:46px}
+#foot{padding:0 14px 8px;font-size:12px;color:#7f88a6}
+</style></head><body>
+<header><h1>Deep OQ</h1><span class="chip" id="cNet">...</span><span class="chip" id="cGpu">...</span><span class="chip" id="cDev">...</span></header>
+<div class="panel">
+ <label>Mode <select id="mode">
+  <option value="auto">Auto (best available)</option>
+  <option value="online">Online only</option>
+  <option value="device">On-device only</option>
+  <option value="pc">My PC only (Wi-Fi)</option></select></label>
+ <label>Offline model <select id="model">
+  <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Small (phones, about 0.4 GB)</option>
+  <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Medium (about 0.9 GB)</option>
+  <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Large (laptops, about 2 GB)</option></select></label>
+ <button id="dl" class="sec" type="button">Download offline AI</button>
+ <button id="inst" class="sec" type="button" style="display:none">Install app</button>
+ <div id="bar"><i></i></div><div id="ptxt"></div>
+</div>
+<div id="log"></div>
+<form id="f"><textarea id="box" placeholder="Type a message..." autocomplete="off"></textarea><button id="send">Send</button></form>
+<div id="foot"></div>
+<script>
+const $=id=>document.getElementById(id);
+const log=$('log'),box=$('box'),sel=$('model'),modeSel=$('mode');
+let engine=null,loading=null,history=[],deferredInstall=null;
+const hasGPU='gpu' in navigator, secure=window.isSecureContext;
+const SYS='You are a helpful AI assistant running offline on the user device. Reply in the same language as the user. If unsure, say so.';
+
+function add(cls,text){const d=document.createElement('div');d.className='m '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+function chip(id,text,cls){const e=$(id);e.textContent=text;e.className='chip '+cls;}
+function refresh(){
+  chip('cNet',navigator.onLine?'Online':'Offline',navigator.onLine?'ok':'bad');
+  chip('cGpu',(hasGPU&&secure)?'On-device AI possible':'On-device AI not supported here',(hasGPU&&secure)?'ok':'mid');
+  const ready=localStorage.getItem('p97_ready')==='1';
+  chip('cDev',ready?'Offline model ready':'Offline model not downloaded',ready?'ok':'mid');
+}
+window.addEventListener('online',refresh);window.addEventListener('offline',refresh);
+try{const m=localStorage.getItem('p97_model');if(m)sel.value=m;const md=localStorage.getItem('p97_mode');if(md)modeSel.value=md;}catch(e){}
+modeSel.onchange=()=>{try{localStorage.setItem('p97_mode',modeSel.value);}catch(e){}};
+sel.onchange=()=>{engine=null;try{localStorage.removeItem('p97_ready');}catch(e){}refresh();};
+
+function prog(p,t){$('bar').style.display='block';$('ptxt').style.display='block';$('bar').firstChild.style.width=Math.round(p*100)+'%';$('ptxt').textContent=t||'';}
+function progDone(){$('bar').style.display='none';$('ptxt').style.display='none';}
+
+async function loadModel(){
+  if(engine)return engine;
+  if(loading)return loading;
+  loading=(async()=>{
+    const webllm=await import('https://esm.run/@mlc-ai/web-llm');
+    const e=await webllm.CreateMLCEngine(sel.value,{initProgressCallback:r=>prog(r.progress||0,r.text||'')});
+    engine=e;
+    try{localStorage.setItem('p97_model',sel.value);localStorage.setItem('p97_ready','1');}catch(x){}
+    return e;
+  })();
+  try{return await loading;}finally{loading=null;progDone();refresh();}
+}
+
+$('dl').onclick=async()=>{
+  if(!secure||!hasGPU){add('sys','This browser cannot run the on-device AI (needs HTTPS and WebGPU). Use Chrome or Edge on Android or a laptop, or use "My PC" mode on home Wi-Fi.');return;}
+  if(!navigator.onLine){add('sys','Connect to the internet once to download the offline AI.');return;}
+  $('dl').disabled=true;add('sys','Downloading offline AI. Keep this page open. This happens only once.');
+  try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}
+  try{await loadModel();add('sys','Offline AI is ready. It will now work without internet on this device.');}
+  catch(e){add('sys','Download failed: '+(e&&e.message?e.message:e)+'. Check storage space and try again.');}
+  $('dl').disabled=false;refresh();
+};
+
+async function viaServer(path,text){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,history:history.slice(-10)})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok)throw new Error(j.error||('server error '+r.status));
+  return j.result;
+}
+async function viaDevice(text,el){
+  if(!secure||!hasGPU)throw new Error('On-device AI is not supported in this browser.');
+  if(localStorage.getItem('p97_ready')!=='1')throw new Error('Offline AI is not downloaded yet. Tap "Download offline AI" while online.');
+  el.textContent='Loading offline AI...';
+  const e=await loadModel();
+  const msgs=[{role:'system',content:SYS}].concat(history.slice(-10),[{role:'user',content:text}]);
+  const stream=await e.chat.completions.create({messages:msgs,stream:true,temperature:0.6,max_tokens:700});
+  let out='';
+  for await(const ch of stream){
+    const t=ch.choices[0]&&ch.choices[0].delta&&ch.choices[0].delta.content;
+    if(t){out+=t;el.textContent=out;log.scrollTop=log.scrollHeight;}
+  }
+  if(!out)throw new Error('empty answer from on-device AI');
+  return out;
+}
+
+async function ask(text){
+  const el=add('bot','...');
+  const mode=modeSel.value;
+  let order;
+  if(mode==='online')order=['server'];
+  else if(mode==='device')order=['device'];
+  else if(mode==='pc')order=['pc'];
+  else order=navigator.onLine?['server','device','pc']:['device','pc'];
+  let lastErr=null,out=null,used='';
+  for(const step of order){
+    try{
+      if(step==='server'){out=await viaServer('/api/p97/chat',text);el.textContent=out;}
+      else if(step==='pc'){out=await viaServer('/api/offline/chat',text);el.textContent=out;}
+      else{out=await viaDevice(text,el);}
+      used=step;break;
+    }catch(e){lastErr=e;}
+  }
+  if(out===null){el.className='m sys';el.textContent='Could not answer: '+(lastErr&&lastErr.message?lastErr.message:'unknown error');return;}
+  history.push({role:'user',content:text},{role:'assistant',content:out});
+  if(history.length>20)history=history.slice(-20);
+}
+
+$('f').onsubmit=async ev=>{
+  ev.preventDefault();
+  const t=box.value.trim();if(!t)return;
+  box.value='';add('user',t);$('send').disabled=true;
+  try{await ask(t);}finally{$('send').disabled=false;box.focus();}
+};
+box.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('f').requestSubmit();}});
+
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('inst').style.display='inline-block';});
+$('inst').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();deferredInstall=null;$('inst').style.display='none';}};
+
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/p97-sw.js',{scope:'/'}).catch(()=>{});}
+
+fetch('/api/p97/lan').then(r=>r.json()).then(j=>{
+  const h=location.hostname;
+  const local=(h==='localhost'||h==='127.0.0.1'||/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h));
+  if(local&&j.lan_url)$('foot').textContent='Other devices on the same Wi-Fi can open: '+j.lan_url;
+}).catch(()=>{});
+
+add('sys','Hi! Pick a mode above. Auto uses the online AI when possible and switches to offline AI by itself.');
+refresh();
+</script></body></html>
+"""
+
+    _P97_SW = r"""
+const VER='p97-v1';
+const SHELL=['/offline','/manifest.webmanifest','/p97-icon.svg'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(VER).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VER).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+function netFirst(req){
+  return fetch(req).then(res=>{const copy=res.clone();caches.open(VER).then(c=>c.put(req,copy));return res;})
+    .catch(()=>caches.match(req).then(r=>r||caches.match('/offline')));
+}
+function staleWhileRevalidate(req){
+  return caches.open(VER).then(c=>c.match(req).then(hit=>{
+    const net=fetch(req).then(res=>{if(res&&res.ok)c.put(req,res.clone());return res;}).catch(()=>hit);
+    return hit||net;
+  }));
+}
+self.addEventListener('fetch',e=>{
+  const req=e.request;
+  if(req.method!=='GET')return;
+  const u=new URL(req.url);
+  if(u.origin===location.origin){
+    if(u.pathname.startsWith('/api/'))return;
+    if(SHELL.indexOf(u.pathname)>=0){e.respondWith(netFirst(req));}
+    return;
+  }
+  if(u.hostname==='esm.run'||u.hostname.endsWith('jsdelivr.net')){e.respondWith(staleWhileRevalidate(req));}
+});
+"""
+
+    _P97_MANIFEST = ('{"name":"Deep OQ Offline","short_name":"Deep OQ","start_url":"/offline","scope":"/",'
+                     '"display":"standalone","background_color":"#0f1117","theme_color":"#0f1117",'
+                     '"icons":[{"src":"/p97-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}')
+
+    _P97_ICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+                 '<rect width="512" height="512" rx="110" fill="#3b6cff"/>'
+                 '<text x="256" y="330" font-size="230" font-family="Arial,sans-serif" font-weight="bold" '
+                 'text-anchor="middle" fill="#fff">OQ</text></svg>')
+
+    def _p97_lan_ip():
+        try:
+            s = _p97socket.socket(_p97socket.AF_INET, _p97socket.SOCK_DGRAM)
+            s.connect(("10.255.255.255", 1))
+            ip = s.getsockname()[0]
+            s.close()
+            return ip
+        except Exception:
+            return None
+
+    def _p97_answer(text, history):
+        fn = globals().get("_p95_llm")   # Pack 96 wraps this: online first, local model as fallback
+        instr = ("You are a helpful, friendly AI assistant. Answer the user's latest message clearly and "
+                 "accurately in the same language the user wrote in. Use the earlier conversation if given.")
+        convo = ""
+        for h in (history or [])[-10:]:
+            try:
+                who = "Assistant" if h.get("role") == "assistant" else "User"
+                convo += "%s: %s\n" % (who, str(h.get("content", ""))[:1500])
+            except Exception:
+                continue
+        full = (("Earlier conversation:\n" + convo + "\nLatest message:\n") if convo else "") + text
+        if fn is not None:
+            return fn(instr, full)
+        local = globals().get("_p96_local")
+        if local is not None:
+            return local(instr, full)
+        raise RuntimeError("no AI available on the server")
+
+    if _p97_app is not None and hasattr(_p97_app, "route"):
+        from flask import request as _p97req, jsonify as _p97jsonify, Response as _p97Response
+        _p97_rules = [r.rule for r in _p97_app.url_map.iter_rules()]
+
+        if "/offline" not in _p97_rules:
+            @_p97_app.route("/offline", methods=["GET"])
+            def _p97_page():
+                resp = _p97Response(_P97_HTML, mimetype="text/html")
+                resp.headers["Cache-Control"] = "no-cache"
+                return resp
+
+        if "/manifest.webmanifest" not in _p97_rules:
+            @_p97_app.route("/manifest.webmanifest", methods=["GET"])
+            def _p97_manifest():
+                return _p97Response(_P97_MANIFEST, mimetype="application/manifest+json")
+
+        if "/p97-icon.svg" not in _p97_rules:
+            @_p97_app.route("/p97-icon.svg", methods=["GET"])
+            def _p97_icon():
+                return _p97Response(_P97_ICON, mimetype="image/svg+xml")
+
+        if "/p97-sw.js" not in _p97_rules:
+            @_p97_app.route("/p97-sw.js", methods=["GET"])
+            def _p97_sw():
+                resp = _p97Response(_P97_SW, mimetype="application/javascript")
+                resp.headers["Service-Worker-Allowed"] = "/"
+                resp.headers["Cache-Control"] = "no-cache"
+                return resp
+
+        if "/api/p97/lan" not in _p97_rules:
+            @_p97_app.route("/api/p97/lan", methods=["GET"])
+            def _p97_lan():
+                ip = _p97_lan_ip()
+                host = _p97req.host or ""
+                port = host.rsplit(":", 1)[1] if ":" in host else ""
+                url = ("http://%s%s/offline" % (ip, (":" + port) if port else "")) if ip else None
+                return _p97jsonify(ok=True, lan_ip=ip, lan_url=url)
+
+        if "/api/p97/chat" not in _p97_rules:
+            @_p97_app.route("/api/p97/chat", methods=["POST"])
+            def _p97_chat():
+                d = _p97req.get_json(silent=True) or {}
+                text = str(d.get("input") or "").strip()[:6000]
+                if not text:
+                    return _p97jsonify(ok=False, error="send some input text"), 400
+                limiter = globals().get("_p95_allowed")
+                if limiter:
+                    ip = (_p97req.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                          or _p97req.remote_addr or "?")
+                    if not limiter(ip):
+                        return _p97jsonify(ok=False, error="too many requests, wait a minute"), 429
+                hist = d.get("history") if isinstance(d.get("history"), list) else None
+                try:
+                    return _p97jsonify(ok=True, result=_p97_answer(text, hist))
+                except Exception as e:
+                    print("Pack 97 failed:", type(e).__name__, str(e)[:150], flush=True)
+                    return _p97jsonify(ok=False, error="server AI not available"), 502
+        print("Pack 97 ready: open /offline on any device (install it as an app for offline use)")
+    else:
+        print("Pack 97: no Flask 'app' found, skipped")
+except Exception as _e97:
+    print("Pack 97 failed:", _e97)
+# ================= END PACK 97 =================
 
 def _db_why():
     try:
