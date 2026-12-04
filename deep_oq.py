@@ -32367,6 +32367,74 @@ try:
 except Exception as _e90:
     print("Pack 90 failed:", _e90)
 # ================= END PACK 90 =================
+# ================= PACK 91: never-crash safety net =================
+# Paste at the VERY BOTTOM, below Pack 90.
+# Adds: global error catcher, safe after_request hooks, DB retry helper, REAL DB health test.
+# After deploy open:  https://deep-oq.onrender.com/p91health
+try:
+    import os as _p91os, time as _p91time, json as _p91json, logging as _p91log
+    _p91_app = globals().get("app")
+    _p91_logger = _p91log.getLogger("pack91")
+
+    # ---------- 1. Retry helper: use for any DB work that must not kill the request ----------
+    def _p91_db_run(fn, retries=3, default=None):
+        import psycopg
+        url = _p91os.environ.get("DATABASE_URL", "")
+        for i in range(retries):
+            try:
+                with psycopg.connect(url, connect_timeout=10) as conn:
+                    return fn(conn)
+            except Exception as e:
+                _p91_logger.warning("p91 db attempt %s failed: %s", i + 1, e)
+                _p91time.sleep(0.5 * (i + 1))
+        return default
+
+    if _p91_app is not None and hasattr(_p91_app, "route"):
+        from flask import jsonify as _p91jsonify, Response as _p91Resp
+        from werkzeug.exceptions import HTTPException as _p91HTTPExc
+
+        # ---------- 2. Global error catcher: clean JSON instead of a crash page ----------
+        def _p91_any_error(e):
+            if isinstance(e, _p91HTTPExc):
+                return e
+            _p91_logger.exception("p91 unhandled error")
+            return _p91jsonify(error="Something went wrong, please try again"), 500
+        _p91_app.register_error_handler(Exception, _p91_any_error)
+
+        # ---------- 3. Wrap every existing after_request hook so none can break a response ----------
+        def _p91_safe(f):
+            def _w(resp):
+                try:
+                    if resp.direct_passthrough or resp.headers.get("Content-Encoding"):
+                        return resp
+                    out = f(resp)
+                    return out if out is not None else resp
+                except Exception as ex:
+                    _p91_logger.warning("p91 after_request %s skipped: %s", getattr(f, "__name__", "?"), ex)
+                    return resp
+            _w.__name__ = getattr(f, "__name__", "hook") + "_p91safe"
+            return _w
+        try:
+            _p91_hooks = _p91_app.after_request_funcs.get(None, [])
+            _p91_hooks[:] = [h if getattr(h, "__name__", "").endswith("_p91safe") else _p91_safe(h) for h in _p91_hooks]
+        except Exception as _e:
+            print("Pack 91: hook wrap skipped:", _e)
+
+        # ---------- 4. REAL DB health: actually runs SELECT 1 ----------
+        @_p91_app.route("/p91health", methods=["GET", "HEAD"])
+        def _p91_health():
+            t0 = _p91time.time()
+            ok = _p91_db_run(lambda c: c.execute("SELECT 1").fetchone()[0] == 1, retries=2, default=False)
+            body = {"db_real_test": "ok" if ok else "FAILED",
+                    "ms": int((_p91time.time() - t0) * 1000)}
+            return _p91Resp(_p91json.dumps(body), status=200 if ok else 503,
+                            mimetype="application/json")
+        print("Pack 91 ready: open /p91health for a real database test")
+    else:
+        print("Pack 91: no Flask 'app' found, skipped")
+except Exception as _e91:
+    print("Pack 91 failed:", _e91)
+# ================= END PACK 91 =================
 def _db_why():
     try:
         import psycopg
