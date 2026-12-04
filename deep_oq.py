@@ -32451,7 +32451,398 @@ try:
         print("Pack 91 (voice): no Flask 'app' found, skipped")
 except Exception as _e91v:
     print("Pack 91 (voice) failed:", _e91v)
-# ================= END PACK 91 (VOICE) =================
+# ================= END PACK 91 (VOICE) =================# ================= PACK 95: 1000+ AI tools (prompt-based, run on YOUR AI key) =================
+# Paste at the VERY BOTTOM of deep_oq.py, below Pack 94. Paste the whole file in one go.
+# Call:  POST /api/aitool   {"tool": "write_email_polite", "input": "ask my manager for Friday leave"}
+# List:  GET  /api/aitools  (add ?q=word to search)
+# Needs ONE key in Render Environment: GROQ_API_KEY (or OPENAI_API_KEY). See optional settings below.
+#   P95_KEY_ENV  = name of your key variable if it is not GROQ_API_KEY / OPENAI_API_KEY
+#   P95_BASE_URL = any OpenAI-compatible /chat/completions URL (default: Groq)
+#   P95_MODEL    = model name (default: llama-3.3-70b-versatile on Groq, gpt-4o-mini on OpenAI)
+#   P95_RATE     = max calls per minute per visitor (default 30, set 0 for no limit)
+try:
+    import os as _p95os, time as _p95time
+
+    _p95_app = globals().get("app")
+    _P95 = {}          # tool name -> {"cat": ..., "i": instruction}
+    _p95_dups = []
+
+    def _p95_name(s):
+        out = "".join(c if c.isalnum() else "_" for c in str(s).lower())
+        while "__" in out:
+            out = out.replace("__", "_")
+        return out.strip("_")
+
+    def _p95_add(cat, name, instr):
+        n = _p95_name(name)
+        if n in _P95:
+            _p95_dups.append(n)
+            return
+        _P95[n] = {"cat": cat, "i": instr}
+
+    def _p95_many(cat, table):
+        for k, v in table.items():
+            _p95_add(cat, k, v)
+
+    # ---------- 1. WRITING: 25 tasks x 12 tones = 300 tools ----------
+    _W_TASKS = {
+        "email": "an email", "formal_letter": "a formal letter", "cover_letter": "a job cover letter",
+        "resignation_letter": "a resignation letter", "leave_application": "a leave application",
+        "apology_message": "an apology message", "thank_you_note": "a thank-you note",
+        "linkedin_post": "a LinkedIn post", "tweet": "a tweet/X post", "instagram_caption": "an Instagram caption",
+        "youtube_title": "5 YouTube title ideas", "youtube_script": "a YouTube video script",
+        "blog_post": "a blog post", "product_description": "a product description", "ad_copy": "advertising copy",
+        "slogan": "5 slogans", "speech": "a short speech", "toast": "a toast", "whatsapp_message": "a WhatsApp message",
+        "press_release": "a press release", "newsletter": "a newsletter", "story": "a short story",
+        "poem": "an original poem", "cold_outreach": "a cold outreach message", "review_reply": "a reply to a customer review",
+    }
+    _W_TONES = ["formal", "friendly", "funny", "persuasive", "professional", "casual",
+                "emotional", "short", "detailed", "polite", "confident", "inspiring"]
+    for _tk, _td in _W_TASKS.items():
+        for _tn in _W_TONES:
+            _p95_add("writing", "write_%s_%s" % (_tk, _tn),
+                     "Write %s in a %s tone, based on the user's details. Give only the finished text." % (_td, _tn))
+
+    # ---------- 2. LANGUAGES: 40 x 3 = 120 tools ----------
+    _LANGS = ["hindi", "english", "bengali", "tamil", "telugu", "marathi", "gujarati", "kannada", "malayalam",
+              "punjabi", "urdu", "odia", "assamese", "nepali", "sanskrit", "spanish", "french", "german", "italian",
+              "portuguese", "russian", "japanese", "korean", "chinese", "arabic", "turkish", "dutch", "swedish",
+              "polish", "indonesian", "thai", "vietnamese", "greek", "hebrew", "persian", "swahili", "ukrainian",
+              "czech", "hinglish", "bhojpuri"]
+    for _l in _LANGS:
+        _p95_add("language", "translate_to_" + _l, "Translate the user's text into %s. Keep meaning and tone. Output only the translation." % _l)
+        _p95_add("language", "summarize_in_" + _l, "Summarize the user's text in %s in a few clear sentences." % _l)
+        _p95_add("language", "explain_in_" + _l, "Explain the user's topic or text in simple %s. Reply entirely in %s." % (_l, _l))
+
+    # ---------- 3. CODE: 25 languages x 8 actions = 200 tools ----------
+    _CODE_LANGS = ["python", "javascript", "typescript", "java", "c", "cpp", "csharp", "go", "rust", "php",
+                   "ruby", "swift", "kotlin", "dart", "sql", "bash", "html", "css", "r", "matlab", "scala",
+                   "perl", "lua", "react", "nodejs"]
+    _CODE_ACTS = {
+        "write": "Write clean, working %s code for the user's request. Add brief comments and a usage example.",
+        "explain": "Explain this %s code step by step in simple words.",
+        "debug": "Find the bugs in this %s code, explain each one, and give the corrected code.",
+        "optimize": "Optimize this %s code for speed and readability. Show the new code and explain the changes.",
+        "comment": "Add clear comments and docstrings to this %s code. Return the full commented code.",
+        "test": "Write thorough unit tests for this %s code, including edge cases.",
+        "review": "Do a code review of this %s code: bugs, security, style, and improvements, as a short list.",
+        "refactor": "Refactor this %s code to be cleaner and more maintainable without changing behaviour.",
+    }
+    for _cl in _CODE_LANGS:
+        for _ca, _ct in _CODE_ACTS.items():
+            _p95_add("code", "code_%s_%s" % (_cl, _ca), _ct % _cl)
+
+    # ---------- 4. STUDY: 40 subjects x 6 actions = 240 tools ----------
+    _SUBJECTS = ["math", "physics", "chemistry", "biology", "history", "geography", "polity", "economics",
+                 "english_grammar", "hindi_grammar", "computer_science", "programming", "data_structures",
+                 "algorithms", "dbms", "operating_systems", "computer_networks", "machine_learning", "statistics",
+                 "accounting", "business_studies", "psychology", "sociology", "philosophy", "law", "constitution",
+                 "environment", "general_science", "current_affairs", "reasoning", "aptitude", "literature", "art",
+                 "music_theory", "astronomy", "geology", "medicine_basics", "anatomy", "electronics", "mechanics"]
+    _STUDY_ACTS = {
+        "explain": "Explain the user's %s topic clearly with an example and a short summary at the end.",
+        "quiz": "Make a 5-question quiz on the user's %s topic, then give the answers with short explanations.",
+        "notes": "Write concise revision notes on the user's %s topic as short headed points.",
+        "practice": "Give 5 practice problems on the user's %s topic with full worked solutions.",
+        "mcq": "Write 10 multiple-choice questions on the user's %s topic with 4 options each and an answer key.",
+        "flashcards": "Make 12 flashcards (Q and A pairs) on the user's %s topic.",
+    }
+    for _s in _SUBJECTS:
+        for _sa, _st in _STUDY_ACTS.items():
+            _p95_add("study", "study_%s_%s" % (_s, _sa), _st % _s.replace("_", " "))
+
+    # ---------- 5. EXAMS: 16 exams x 6 actions = 96 tools ----------
+    _EXAMS = ["upsc", "jee", "neet", "ssc_cgl", "ssc_chsl", "banking_ibps", "sbi_po", "rrb_ntpc", "gate",
+              "cat", "clat", "nda", "cuet", "ctet", "net_ugc", "state_pcs"]
+    _EXAM_ACTS = {
+        "mock_test": "Create a short mock test for the %s exam on the user's topic, with answers and explanations.",
+        "study_plan": "Make a realistic day-by-day study plan for the %s exam based on the user's time and level.",
+        "important_topics": "List the most important topics for the %s exam for the user's subject, with why each matters.",
+        "revision_notes": "Write quick revision notes for the %s exam on the user's topic.",
+        "question_style": "Show the typical question style and difficulty of the %s exam on the user's topic with 5 sample questions. Say clearly that these are practice questions you wrote, not real past papers.",
+        "strategy": "Give a practical preparation and exam-day strategy for the %s exam. Say that syllabus and pattern should be checked on the official notification.",
+    }
+    for _e in _EXAMS:
+        for _ea, _et in _EXAM_ACTS.items():
+            _p95_add("exam", "exam_%s_%s" % (_e, _ea), _et % _e.replace("_", " ").upper())
+
+    # ---------- 6. EXPLAIN FOR AN AUDIENCE: 15 tools ----------
+    for _a in ["5_year_old", "teenager", "complete_beginner", "expert", "college_student", "farmer", "shopkeeper",
+               "judge", "doctor", "engineer", "grandmother", "10_year_old", "manager", "journalist", "poet"]:
+        _p95_add("explain", "explain_like_" + _a, "Explain the user's topic the way you would to a %s. Use fitting examples." % _a.replace("_", " "))
+
+    # ---------- 7. BUSINESS ----------
+    _p95_many("business", {
+        "business_plan": "Write a clear business plan outline with market, product, pricing, marketing, operations and finances.",
+        "swot_analysis": "Do a SWOT analysis of the user's idea or business as four short lists.",
+        "startup_ideas": "Suggest 10 startup ideas for the user's interest, each with a one-line plan and the first step.",
+        "marketing_plan": "Create a 30-day marketing plan for the user's product with channels and weekly actions.",
+        "pitch_deck_outline": "Outline a 10-slide pitch deck for the user's startup with the key point of each slide.",
+        "elevator_pitch": "Write a 30-second elevator pitch for the user's idea.",
+        "brand_names": "Suggest 15 brand names with a one-line reason each.",
+        "tagline": "Write 10 catchy taglines for the user's brand.",
+        "customer_persona": "Create a detailed customer persona for the user's product.",
+        "competitor_analysis": "Analyse likely competitors for the user's product: strengths, weaknesses and gaps. Say these are general observations to verify.",
+        "pricing_strategy": "Suggest pricing strategies for the user's product with pros and cons of each.",
+        "sales_script": "Write a short sales call script with opening, questions, objection handling and close.",
+        "faq_writer": "Write 10 FAQs with answers for the user's product or service.",
+        "job_description": "Write a clear job description for the user's role.",
+        "interview_questions": "Write 15 interview questions for the user's role with what a good answer looks like.",
+        "okr_plan": "Draft OKRs (objectives and key results) for the user's goal.",
+        "meeting_agenda": "Create a time-boxed meeting agenda for the user's topic.",
+        "meeting_minutes": "Turn the user's meeting notes into clean minutes with decisions and action items.",
+        "project_plan": "Create a project plan with phases, tasks, owners and a rough timeline.",
+        "risk_analysis": "List the main risks of the user's plan with likelihood, impact and a fix for each.",
+        "product_roadmap": "Draft a 6-month product roadmap for the user's product.",
+        "user_stories": "Write user stories with acceptance criteria for the user's feature.",
+        "negotiation_script": "Write a negotiation script with opening, key points and fallback positions.",
+        "business_proposal": "Write a business proposal for the user's offer.",
+        "kpi_ideas": "Suggest KPIs to track for the user's business and how to measure each.",
+        "content_calendar": "Create a 30-day content calendar for the user's brand.",
+        "seo_keywords": "Suggest 30 SEO keywords for the user's topic grouped by intent.",
+        "seo_meta": "Write an SEO title (under 60 characters) and meta description (under 155) for the user's page.",
+        "landing_page_copy": "Write landing page copy: headline, subheadline, benefits, social proof placeholder and call to action.",
+        "case_study": "Write a case study from the user's facts: problem, solution, results.",
+        "whitepaper_outline": "Outline a whitepaper on the user's topic.",
+        "business_email_reply": "Write a professional reply to the email the user pastes.",
+        "invoice_note": "Write a polite payment reminder or invoice note.",
+        "customer_complaint_reply": "Write an empathetic reply to the customer complaint the user pastes.",
+    })
+
+    # ---------- 8. CAREER AND WRITING HELP ----------
+    _p95_many("career", {
+        "resume_summary": "Write a strong 3-line resume summary from the user's background.",
+        "resume_bullets": "Rewrite the user's experience as achievement-focused resume bullets.",
+        "resume_review": "Review the pasted resume: strengths, weaknesses and specific fixes.",
+        "linkedin_headline": "Write 10 LinkedIn headline options.",
+        "linkedin_about": "Write a LinkedIn About section from the user's background.",
+        "interview_practice": "Ask one interview question at a time for the user's role, then give feedback on the answer they paste.",
+        "mock_interview": "Run a short mock interview: 8 questions with model answers.",
+        "salary_negotiation": "Give a salary negotiation plan with phrases to use.",
+        "career_roadmap": "Create a 12-month career roadmap toward the user's goal.",
+        "skill_gap": "Compare the user's current skills with the target role and list the gaps with how to close them.",
+        "learn_plan_30_day": "Make a 30-day learning plan for the user's skill with daily tasks.",
+        "daily_routine": "Design a healthy, productive daily routine for the user's situation.",
+        "habit_plan": "Build a habit-forming plan for the user's goal with small steps.",
+        "study_timetable": "Make a weekly study timetable from the user's subjects and hours.",
+        "motivation": "Write a short, honest, motivating message for the user's situation.",
+        "goal_setting": "Turn the user's goal into SMART goals with milestones.",
+        "time_management": "Give practical time-management tips for the user's situation.",
+        "public_speaking_tips": "Give public speaking tips and a practice plan.",
+        "debate_points": "Give strong points for and against the user's debate motion.",
+        "essay_outline": "Create a structured essay outline for the user's topic.",
+        "essay_write": "Write a well-structured essay on the user's topic.",
+        "thesis_statement": "Write 5 thesis statement options for the user's topic.",
+        "abstract_write": "Write a research abstract from the user's summary.",
+        "research_questions": "Suggest 10 focused research questions for the user's field.",
+        "literature_review_outline": "Outline a literature review for the user's topic. Do not invent citations.",
+        "paraphrase": "Paraphrase the user's text in fresh wording while keeping the meaning.",
+        "grammar_fix": "Fix the grammar and spelling of the user's text and list the main changes.",
+        "proofread": "Proofread the user's text for errors and clarity. Return the corrected text.",
+        "simplify_text": "Rewrite the user's text in simpler words.",
+        "expand_text": "Expand the user's text with more detail and examples.",
+        "shorten_text": "Shorten the user's text to about half the length without losing key points.",
+        "summarize": "Summarize the user's text in a short paragraph.",
+        "bullet_summary": "Summarize the user's text as 5-8 bullet points.",
+        "key_points": "Extract the key points from the user's text.",
+        "tldr": "Give a one-sentence TL;DR of the user's text.",
+        "headline_ideas": "Write 10 headline ideas for the user's text or topic.",
+        "title_ideas": "Suggest 15 title ideas for the user's work.",
+    })
+
+    # ---------- 9. LIFE, FUN AND CREATIVE ----------
+    _p95_many("life", {
+        "recipe": "Give a clear recipe for the user's dish with ingredients and steps.",
+        "meal_plan_veg": "Make a 7-day vegetarian Indian meal plan.",
+        "meal_plan_budget": "Make a 7-day low-cost healthy meal plan.",
+        "workout_plan_beginner": "Make a beginner workout plan for the user's goal and equipment. Add a note to check with a doctor first if they have health issues.",
+        "trip_itinerary": "Plan a day-by-day trip itinerary for the user's destination and budget.",
+        "packing_list": "Make a packing list for the user's trip.",
+        "gift_ideas": "Suggest 15 gift ideas for the person and budget the user describes.",
+        "party_plan": "Plan a party: theme, schedule, food, games and a checklist.",
+        "baby_names": "Suggest 20 baby names with meanings for the user's preferences.",
+        "pet_names": "Suggest 20 pet names.",
+        "home_cleaning_plan": "Make a weekly home cleaning plan.",
+        "budget_plan": "Create a simple monthly budget from the user's income and expenses.",
+        "saving_tips": "Give practical money-saving tips for the user's situation.",
+        "investment_basics": "Explain investing basics for the user's question in plain words. This is education, not personal financial advice.",
+        "tax_basics_india": "Explain the basics of the Indian tax topic the user asks about. Say rules change and to check official sources or a CA.",
+        "explain_gst": "Explain GST for the user's situation in simple words. Say to confirm current rules with official sources.",
+        "explain_insurance": "Explain the insurance type the user asks about, with what to compare before buying.",
+        "health_tips_general": "Give general health tips for the user's question. This is not medical advice; suggest seeing a doctor for symptoms.",
+        "sleep_tips": "Give practical tips for better sleep.",
+        "stress_relief": "Suggest healthy ways to relieve stress for the user's situation.",
+        "meditation_script": "Write a calming 5-minute guided meditation script.",
+        "relationship_advice": "Give thoughtful, balanced advice for the user's relationship situation.",
+        "conflict_resolution": "Suggest a calm way to resolve the user's conflict, with sample sentences.",
+        "riddle": "Create 5 original riddles with answers.",
+        "joke": "Tell 5 clean, original jokes about the user's topic.",
+        "puzzle": "Create an original logic puzzle with its solution.",
+        "trivia": "Write 10 trivia questions with answers on the user's topic.",
+        "bedtime_story": "Write a gentle bedtime story for the user's child.",
+        "kids_story": "Write a short fun story for children with a simple moral.",
+        "original_song": "Write original song lyrics on the user's theme. Do not copy any existing song.",
+        "original_rap": "Write an original rap on the user's theme.",
+        "shayari": "Write original shayari on the user's theme in Hindi/Urdu script or Hinglish as the user prefers.",
+        "haiku": "Write 5 original haiku on the user's theme.",
+        "limerick": "Write 3 original limericks on the user's theme.",
+        "dialogue": "Write a realistic dialogue between the characters the user describes.",
+        "screenplay_scene": "Write a short screenplay scene from the user's idea.",
+        "character_profile": "Create a detailed character profile for the user's story.",
+        "worldbuilding": "Build a fictional world from the user's idea: places, rules, cultures and conflicts.",
+        "plot_ideas": "Suggest 10 plot ideas for the user's genre.",
+        "villain_ideas": "Create 5 memorable villains with motives for the user's story.",
+        "daily_quote": "Write 5 original thoughtful quotes about the user's theme.",
+        "birthday_wish": "Write 5 heartfelt birthday wishes for the person the user describes.",
+        "anniversary_wish": "Write 5 sweet anniversary messages.",
+        "festival_wish": "Write warm festival greetings for the festival the user names.",
+    })
+
+    # ---------- 10. ANALYSIS, DATA AND TECH ----------
+    _p95_many("analysis", {
+        "sentiment_analysis": "Analyse the sentiment of the user's text: overall label, confidence and the key phrases behind it.",
+        "extract_keywords": "Extract the main keywords and phrases from the user's text.",
+        "extract_entities": "List people, places, organizations, dates and amounts in the user's text.",
+        "classify_text": "Classify the user's text into the best-fitting categories and explain briefly.",
+        "topic_finder": "Identify the main topics in the user's text.",
+        "claim_checker": "List the factual claims in the user's text and say which are widely accepted, disputed, or need verification. Do not invent sources.",
+        "pros_cons": "List pros and cons of the user's option in a balanced way.",
+        "compare_options": "Compare the user's options in a table-like list across the most relevant criteria.",
+        "decision_matrix": "Build a weighted decision matrix for the user's options and criteria and recommend one.",
+        "regex_generator": "Write a regular expression for the user's pattern, explain it and give test examples.",
+        "sql_from_english": "Convert the user's request into a SQL query and explain it. Ask nothing; state assumptions about the tables.",
+        "excel_formula": "Give the spreadsheet formula for the user's request and explain it.",
+        "json_validator": "Check the pasted JSON for errors and return the corrected JSON.",
+        "csv_to_table": "Turn the pasted CSV into a clean table.",
+        "data_cleaning_steps": "List steps to clean the user's dataset described.",
+        "chart_suggestion": "Suggest the best chart types for the user's data and why.",
+        "statistics_explain": "Explain the statistical concept or result the user pastes in plain words.",
+        "ab_test_plan": "Design an A/B test plan: hypothesis, metrics, sample size approach and duration.",
+        "hypothesis_writer": "Write a clear testable hypothesis from the user's idea.",
+        "root_cause_5why": "Run a 5-Whys root cause analysis on the user's problem.",
+        "brainstorm": "Brainstorm 20 creative ideas for the user's topic.",
+        "mind_map": "Create a text mind map of the user's topic as nested bullets.",
+        "mermaid_flowchart": "Write a Mermaid flowchart (code only, in a code block) for the user's process.",
+        "mermaid_sequence": "Write a Mermaid sequence diagram (code only, in a code block) for the user's flow.",
+        "api_design": "Design a REST API for the user's app: endpoints, methods, request and response examples.",
+        "database_schema": "Design a database schema for the user's app with tables, columns and relations.",
+        "system_design": "Outline a system design for the user's product: components, data flow and scaling.",
+        "test_cases": "Write test cases for the user's feature including edge cases.",
+        "bug_report": "Write a clear bug report from the user's description.",
+        "commit_message": "Write a good git commit message for the user's change.",
+        "readme_write": "Write a README for the user's project with install, usage and examples.",
+        "docstring_write": "Write docstrings for the user's functions.",
+        "error_explainer": "Explain the pasted error message, its likely causes and how to fix it.",
+        "log_analyzer": "Analyse the pasted logs: what went wrong, the likely cause and next steps.",
+        "security_checklist": "Give a security checklist for the user's web app. Defensive advice only.",
+        "performance_tips": "Give practical performance tips for the user's app or code.",
+        "deploy_checklist": "Give a deployment checklist for the user's stack.",
+        "prompt_improver": "Rewrite the user's AI prompt to be clearer and more effective, and explain the changes.",
+        "prompt_writer": "Write a strong AI prompt for the user's goal.",
+    })
+
+    # ---------- LLM CALL ----------
+    _P95_SYSTEM = ("You are the tool engine of an AI assistant. Follow the TOOL instruction exactly. "
+                   "Be accurate, clear and well organised. Reply in the same language as the user's input "
+                   "unless the instruction names another language. If you are unsure of a fact, say so instead "
+                   "of guessing. For medical, legal and financial topics give general educational information "
+                   "and suggest a qualified professional.")
+
+    def _p95_llm(instruction, user_text):
+        import httpx
+        env_name = _p95os.environ.get("P95_KEY_ENV", "").strip()
+        key = _p95os.environ.get(env_name) if env_name else None
+        base = _p95os.environ.get("P95_BASE_URL", "").strip()
+        model = _p95os.environ.get("P95_MODEL", "").strip()
+        if not key and _p95os.environ.get("GROQ_API_KEY"):
+            key = _p95os.environ["GROQ_API_KEY"]
+            base = base or "https://api.groq.com/openai/v1/chat/completions"
+            model = model or "llama-3.3-70b-versatile"
+        if not key and _p95os.environ.get("OPENAI_API_KEY"):
+            key = _p95os.environ["OPENAI_API_KEY"]
+            base = base or "https://api.openai.com/v1/chat/completions"
+            model = model or "gpt-4o-mini"
+        if not key:
+            raise RuntimeError("no AI key set")
+        base = base or "https://api.groq.com/openai/v1/chat/completions"
+        model = model or "llama-3.3-70b-versatile"
+        r = httpx.post(base, headers={"Authorization": "Bearer " + key},
+                       json={"model": model, "temperature": 0.6, "max_tokens": 1500,
+                             "messages": [{"role": "system", "content": _P95_SYSTEM + "\n\nTOOL: " + instruction},
+                                          {"role": "user", "content": user_text}]},
+                       timeout=60)
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+
+    # ---------- RATE LIMIT (per visitor, in memory) ----------
+    _p95_hits = {}
+
+    def _p95_allowed(ip):
+        try:
+            limit = int(_p95os.environ.get("P95_RATE", "30"))
+        except Exception:
+            limit = 30
+        if limit <= 0:
+            return True
+        now = _p95time.time()
+        arr = [t for t in _p95_hits.get(ip, []) if now - t < 60]
+        if len(arr) >= limit:
+            _p95_hits[ip] = arr
+            return False
+        arr.append(now)
+        _p95_hits[ip] = arr
+        if len(_p95_hits) > 5000:
+            for k in list(_p95_hits)[:2500]:
+                _p95_hits.pop(k, None)
+        return True
+
+    # ---------- ROUTES ----------
+    if _p95_app is not None and hasattr(_p95_app, "route"):
+        from flask import request as _p95req, jsonify as _p95jsonify
+        _p95_rules = [r.rule for r in _p95_app.url_map.iter_rules()]
+
+        if "/api/aitools" not in _p95_rules:
+            @_p95_app.route("/api/aitools", methods=["GET"])
+            def _p95_list():
+                q = (_p95req.args.get("q") or "").strip().lower()
+                names = sorted(n for n in _P95 if q in n) if q else sorted(_P95)
+                cats = {}
+                for n, v in _P95.items():
+                    cats[v["cat"]] = cats.get(v["cat"], 0) + 1
+                return _p95jsonify(total=len(_P95), categories=cats, shown=len(names[:2500]), tools=names[:2500])
+
+        if "/api/aitool" not in _p95_rules:
+            @_p95_app.route("/api/aitool", methods=["POST"])
+            def _p95_run():
+                d = _p95req.get_json(silent=True) or {}
+                name = _p95_name(d.get("tool") or "")
+                spec = _P95.get(name)
+                if not spec:
+                    return _p95jsonify(ok=False, error="unknown tool; see GET /api/aitools?q=word"), 400
+                text = str(d.get("input") or "").strip()[:6000]
+                if not text:
+                    return _p95jsonify(ok=False, error="send some input text"), 400
+                ip = (_p95req.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                      or _p95req.remote_addr or "?")
+                if not _p95_allowed(ip):
+                    return _p95jsonify(ok=False, error="too many requests, wait a minute"), 429
+                try:
+                    out = _p95_llm(spec["i"], text)
+                    return _p95jsonify(ok=True, tool=name, result=out)
+                except RuntimeError as e:
+                    if "no AI key" in str(e):
+                        return _p95jsonify(ok=False, error="AI key not set on the server"), 503
+                    print("Pack 95 failed:", str(e)[:150], flush=True)
+                    return _p95jsonify(ok=False, error="AI is busy, try again"), 502
+                except Exception as e:
+                    print("Pack 95 failed:", type(e).__name__, str(e)[:150], flush=True)
+                    return _p95jsonify(ok=False, error="AI is busy, try again"), 502
+        print("Pack 95 ready: %d AI tools. List: GET /api/aitools" % len(_P95))
+    else:
+        print("Pack 95: no Flask 'app' found, skipped (%d tools loaded)" % len(_P95))
+except Exception as _e95:
+    print("Pack 95 failed:", _e95)
+# ================= END PACK 95 =================
 
 def _db_why():
     try:
