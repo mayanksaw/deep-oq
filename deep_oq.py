@@ -32367,6 +32367,90 @@ try:
 except Exception as _e90:
     print("Pack 90 failed:", _e90)
 # ================= END PACK 90 =================
+# ================= PACK 91 (VOICE): beautiful lady voice (Edge neural TTS) =================
+try:
+    import asyncio as _p91aio, re as _p91re
+
+    _p91_app = globals().get("app")
+
+    # Voice order: the first one is tried first, the others are backups.
+    _P91_VOICES = {
+        "hi": ["hi-IN-SwaraNeural", "en-IN-NeerjaNeural"],
+        "en": ["en-US-AvaMultilingualNeural", "en-US-JennyNeural", "en-IN-NeerjaNeural"],
+        "en-in": ["en-IN-NeerjaNeural", "en-US-JennyNeural"],
+        "uk": ["en-GB-SoniaNeural", "en-US-JennyNeural"],
+    }
+    _P91_RATE = "-6%"      # slower = softer (try -12% for more soothing)
+    _P91_PITCH = "+2Hz"    # small lift = gentle (try +6Hz brighter, -4Hz deeper)
+    _p91_cache = {}
+
+    def _p91_pick(text, lang):
+        if lang in _P91_VOICES:
+            return _P91_VOICES[lang]
+        if _p91re.search(r"[\u0900-\u097F]", text):      # Devanagari -> Hindi
+            return _P91_VOICES["hi"]
+        return _P91_VOICES["en"]
+
+    def _p91_clean(text):
+        text = _p91re.sub(r"```.*?```", " ", text, flags=_p91re.S)   # skip code blocks
+        text = _p91re.sub(r"https?://\S+", "", text)                 # skip links
+        text = _p91re.sub(r"[*_#`>~|]", "", text)                    # markdown symbols
+        text = _p91re.sub(r"\s+", " ", text).strip()
+        return text[:1500]
+
+    async def _p91_synth(text, voice, rate, pitch):
+        import edge_tts
+        buf = bytearray()
+        async for ch in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
+            if ch["type"] == "audio":
+                buf.extend(ch["data"])
+        return bytes(buf)
+
+    def _p91_make(text, voices, rate, pitch):
+        last = "no voice worked"
+        for v in voices:
+            key = (v, rate, pitch, text)
+            if key in _p91_cache:
+                return _p91_cache[key]
+            try:
+                audio = _p91aio.run(_p91aio.wait_for(_p91_synth(text, v, rate, pitch), timeout=25))
+                if audio:
+                    if len(_p91_cache) >= 40:
+                        _p91_cache.pop(next(iter(_p91_cache)), None)
+                    _p91_cache[key] = audio
+                    return audio
+                last = "empty audio from " + v
+            except Exception as e:
+                last = v + ": " + type(e).__name__ + " " + str(e)[:150]
+                print("Pack 91 voice failed:", last, flush=True)
+        raise RuntimeError(last)
+
+    if _p91_app is not None and hasattr(_p91_app, "route"):
+        from flask import request as _p91req, Response as _p91Resp
+        if "/api/tts" not in [r.rule for r in _p91_app.url_map.iter_rules()]:
+            @_p91_app.route("/api/tts", methods=["POST"])
+            def _p91_tts():
+                d = _p91req.get_json(silent=True) or {}
+                text = _p91_clean(str(d.get("text") or ""))
+                if not text:
+                    return _p91Resp('{"error":"no text"}', status=400, mimetype="application/json")
+                voices = _p91_pick(text, str(d.get("lang") or ""))
+                rate = str(d.get("rate") or _P91_RATE)
+                pitch = str(d.get("pitch") or _P91_PITCH)
+                try:
+                    audio = _p91_make(text, voices, rate, pitch)
+                    return _p91Resp(audio, mimetype="audio/mpeg",
+                                    headers={"Cache-Control": "no-store"})
+                except Exception as e:
+                    print("Pack 91 tts failed:", str(e)[:200], flush=True)
+                    return _p91Resp('{"error":"voice unavailable"}', status=503,
+                                    mimetype="application/json")
+        print("Pack 91 (voice) ready: POST /api/tts")
+    else:
+        print("Pack 91 (voice): no Flask 'app' found, skipped")
+except Exception as _e91v:
+    print("Pack 91 (voice) failed:", _e91v)
+# ================= END PACK 91 (VOICE) =================
 
 def _db_why():
     try:
