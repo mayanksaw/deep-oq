@@ -32376,12 +32376,13 @@ try:
     # Voice order: the first one is tried first, the others are backups.
     _P91_VOICES = {
         "hi": ["hi-IN-SwaraNeural", "en-IN-NeerjaNeural"],
-        "en": ["en-US-AvaMultilingualNeural", "en-US-JennyNeural", "en-IN-NeerjaNeural"],
+        "en": ["en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural", "en-US-JennyNeural", "en-IN-NeerjaNeural"],
         "en-in": ["en-IN-NeerjaNeural", "en-US-JennyNeural"],
         "uk": ["en-GB-SoniaNeural", "en-US-JennyNeural"],
+        "cute": ["en-US-AnaNeural", "en-US-AvaMultilingualNeural"],
     }
-    _P91_RATE = "-6%"      # slower = softer (try -12% for more soothing)
-    _P91_PITCH = "+2Hz"    # small lift = gentle (try +6Hz brighter, -4Hz deeper)
+    _P91_RATE = "-10%"      # slower = softer (try -12% for more soothing)
+    _P91_PITCH = "+5Hz"    # small lift = gentle (try +6Hz brighter, -4Hz deeper)
     _p91_cache = {}
 
     def _p91_pick(text, lang):
